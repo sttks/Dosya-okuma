@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CaseFile, Settings } from "./types";
 import { loadCases, loadSettings, markSeen, saveSettings } from "./api";
 import { CaseList } from "./components/CaseList";
@@ -8,6 +8,14 @@ import { PrintDialog } from "./components/PrintDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Reader } from "./components/Reader";
 import { Toast } from "./components/Toast";
+import { Sidebar, type View } from "./components/Sidebar";
+import { ClientsView } from "./components/ClientsView";
+import { useClients } from "./clients/useClients";
+import { open } from "@tauri-apps/plugin-dialog";
+
+const savedView = (): View => {
+  try { return localStorage.getItem("view") === "muvekkiller" ? "muvekkiller" : "dosyalar"; } catch { return "dosyalar"; }
+};
 
 type Overlay = null | { t: "sync"; localOnly?: boolean } | { t: "print"; ref: string } | { t: "settings" } | { t: "reader"; ref: string; docId: string };
 
@@ -19,6 +27,44 @@ export default function App() {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [view, setViewState] = useState<View>(savedView);
+  const [clientQuery, setClientQuery] = useState("");
+  const cl = useClients(settings);
+  const scannedOnce = useRef(false);
+
+  const setView = (v: View) => {
+    setViewState(v);
+    try { localStorage.setItem("view", v); } catch { /* private mode */ }
+  };
+
+  const scanClients = useCallback(async () => {
+    const msg = await cl.runScan();
+    if (msg) setToast(msg);
+  }, [cl.runScan]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Opening Müvekkiller picks up new papers by itself (only new or changed files are read).
+  useEffect(() => {
+    if (view !== "muvekkiller" || !settings || !cl.store || scannedOnce.current) return;
+    if (!settings.demo && !settings.clientsDir) return;
+    scannedOnce.current = true;
+    scanClients();
+  }, [view, settings, cl.store, scanClients]);
+
+  const pickClientsFolder = async () => {
+    if (!settings) return;
+    const dir = await open({ directory: true, title: "Müvekkil evraklarının bulunduğu klasör" });
+    if (typeof dir !== "string") return;
+    const s = { ...settings, clientsDir: dir };
+    await saveSettings(s);
+    scannedOnce.current = false; // the effect above starts the first scan
+    setSettings(s);
+  };
+
+  const openCase = (ref: string) => {
+    setQuery("");
+    setView("dosyalar");
+    select(ref);
+  };
 
   const reload = useCallback(async (s: Settings) => {
     try {
@@ -61,33 +107,64 @@ export default function App() {
 
   if (!settings) return null;
 
+  const isCases = view === "dosyalar";
+  const newCount = cases.reduce((n, c) => n + c.docs.filter((d) => d.isNew).length, 0);
+
   return (
     <div className="app">
-      <header className="toolbar">
-        <label className="search" htmlFor="q">
-          <span aria-hidden="true">⌕</span>
-          <input id="q" placeholder="Dosya, esas no veya taraf ara" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        {(settings.isDownloader || settings.demo) && (
-          <button className="btn primary" type="button" onClick={() => setOverlay({ t: "sync" })}>↻ UYAP'tan güncelle</button>
+      <Sidebar view={view} onView={setView} onSettings={() => setOverlay({ t: "settings" })} newCount={newCount} clientCount={cl.clients.length} />
+      <div className="work">
+        <header className="toolbar">
+          <label className="search" htmlFor="q">
+            <span aria-hidden="true">⌕</span>
+            {isCases ? (
+              <input id="q" placeholder="Dosya, esas no veya taraf ara" value={query} onChange={(e) => setQuery(e.target.value)} />
+            ) : (
+              <input id="q" placeholder="Müvekkil adı, T.C. no veya telefon ara" value={clientQuery} onChange={(e) => setClientQuery(e.target.value)} />
+            )}
+          </label>
+          {isCases && (settings.isDownloader || settings.demo) && (
+            <button className="btn primary" type="button" onClick={() => setOverlay({ t: "sync" })}>↻ UYAP'tan güncelle</button>
+          )}
+          {isCases && !settings.isDownloader && !settings.demo && (
+            <button className="btn" type="button" onClick={() => reload(settings)} title="Arşivi yeniden oku">↻ Yenile</button>
+          )}
+          {!isCases && (settings.demo || settings.clientsDir) && (
+            <button className="btn" type="button" disabled={!!cl.scan} onClick={scanClients} title="Klasördeki yeni evrakları oku">↻ Evrakları tara</button>
+          )}
+        </header>
+        {settings.demo && <div className="banner">Örnek verilerle çalışıyor. Gerçek dosyalarınız için Ayarlar'dan arşiv klasörünü seçin.</div>}
+        {isCases ? (
+          <>
+            {error && <div className="banner error">Arşiv okunamadı: {error}</div>}
+            <main className="panes">
+              <CaseList cases={visible} selected={selected} onSelect={select} />
+              <CaseDetail
+                key={current?.ref ?? "none"}
+                c={current}
+                demo={settings.demo}
+                onPrint={(ref) => setOverlay({ t: "print", ref })}
+                onOpen={(ref, docId) => setOverlay({ t: "reader", ref, docId })}
+              />
+            </main>
+          </>
+        ) : (
+          <ClientsView
+            settings={settings}
+            clients={cl.clients}
+            cases={cases}
+            query={clientQuery}
+            scan={cl.scan}
+            error={cl.error}
+            onPickFolder={pickClientsFolder}
+            onScan={scanClients}
+            onStop={cl.stop}
+            onUpdate={cl.update}
+            onOpenCase={openCase}
+            onToast={setToast}
+          />
         )}
-        {!settings.isDownloader && !settings.demo && (
-          <button className="btn" type="button" onClick={() => reload(settings)} title="Arşivi yeniden oku">↻ Yenile</button>
-        )}
-        <button className="btn icon" type="button" aria-label="Ayarlar" onClick={() => setOverlay({ t: "settings" })}>⚙</button>
-      </header>
-      {settings.demo && <div className="banner">Örnek verilerle çalışıyor. Gerçek dosyalarınız için Ayarlar'dan arşiv klasörünü seçin.</div>}
-      {error && <div className="banner error">Arşiv okunamadı: {error}</div>}
-      <main className="panes">
-        <CaseList cases={visible} selected={selected} onSelect={select} />
-        <CaseDetail
-          key={current?.ref ?? "none"}
-          c={current}
-          demo={settings.demo}
-          onPrint={(ref) => setOverlay({ t: "print", ref })}
-          onOpen={(ref, docId) => setOverlay({ t: "reader", ref, docId })}
-        />
-      </main>
+      </div>
 
       {overlay?.t === "sync" && (
         <SyncDialog
@@ -118,7 +195,10 @@ export default function App() {
         <SettingsDialog
           settings={settings}
           onClose={() => setOverlay(null)}
-          onSave={async (s) => { await saveSettings(s); setSettings(s); setOverlay(null); reload(s); }}
+          onSave={async (s) => {
+            if (s.clientsDir !== settings.clientsDir) scannedOnce.current = false;
+            await saveSettings(s); setSettings(s); setOverlay(null); reload(s);
+          }}
           onImport={async (s) => { await saveSettings(s); setSettings(s); setOverlay({ t: "sync", localOnly: true }); }}
         />
       )}

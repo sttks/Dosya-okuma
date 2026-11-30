@@ -12,6 +12,8 @@ pub struct Settings {
     pub yargipro_path: String,
     pub add_cover_page: bool,
     pub demo: bool,
+    /// Folder on this computer with client papers (powers of attorney etc.).
+    pub clients_dir: String,
 }
 
 fn file(app: &AppHandle) -> Result<PathBuf, String> {

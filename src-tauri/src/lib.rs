@@ -1,4 +1,5 @@
 mod archive;
+mod clients;
 mod commands;
 mod preview;
 mod printing;
@@ -22,6 +23,9 @@ pub fn run() {
             commands::print_pdf,
             commands::open_externally,
             commands::yargipro_schema,
+            commands::list_client_files,
+            commands::load_clients,
+            commands::save_clients,
         ])
         .run(tauri::generate_context!())
         .expect("Dosya Masası başlatılamadı");

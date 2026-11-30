@@ -76,7 +76,7 @@ pub fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
-fn read_json<T: for<'de> Deserialize<'de> + Default>(p: &Path) -> Result<T, String> {
+pub(crate) fn read_json<T: for<'de> Deserialize<'de> + Default>(p: &Path) -> Result<T, String> {
     match std::fs::read(p) {
         Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("{} bozuk: {e}", p.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
@@ -85,7 +85,7 @@ fn read_json<T: for<'de> Deserialize<'de> + Default>(p: &Path) -> Result<T, Stri
 }
 
 /// Write to a temp file then rename, so OneDrive never uploads a half-written file.
-fn write_json<T: Serialize>(p: &Path, v: &T) -> Result<(), String> {
+pub(crate) fn write_json<T: Serialize>(p: &Path, v: &T) -> Result<(), String> {
     let tmp = p.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_vec_pretty(v).unwrap()).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, p).map_err(|e| e.to_string())

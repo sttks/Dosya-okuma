@@ -29,6 +29,7 @@ export interface Settings {
   yargiproPath: string;      // empty = find automatically
   addCoverPage: boolean;
   demo: boolean;             // show sample cases, touch nothing on disk
+  clientsDir: string;        // folder on this computer with client papers (vekaletnameler etc.)
 }
 
 export interface SyncStep {

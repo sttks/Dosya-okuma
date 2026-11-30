@@ -2,7 +2,9 @@
 // (npm run dev without Tauri) or demo mode is on, it serves sample data instead.
 import { invoke } from "@tauri-apps/api/core";
 import type { BridgeStatus, CaseFile, Settings, SyncResult } from "./types";
-import { demoCases } from "./demo";
+import { demoCases, demoClientStore } from "./demo";
+import type { ClientFile, ClientStore } from "./clients/types";
+import { emptyStore } from "./clients/types";
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -12,6 +14,7 @@ const defaultSettings: Settings = {
   yargiproPath: "",
   addCoverPage: true,
   demo: !inTauri,
+  clientsDir: "",
 };
 
 export async function loadSettings(): Promise<Settings> {
@@ -67,4 +70,29 @@ export async function openExternally(path: string): Promise<void> {
 
 export async function yargiproSchema(): Promise<string> {
   return invoke<string>("yargipro_schema");
+}
+
+// ---- Müvekkiller ----
+
+export async function listClientFiles(): Promise<ClientFile[]> {
+  return invoke<ClientFile[]>("list_client_files");
+}
+
+let demoStore: ClientStore | null = null;
+
+export async function loadClientStore(s: Settings): Promise<ClientStore> {
+  if (s.demo || !inTauri) return (demoStore ??= demoClientStore());
+  const v = await invoke<ClientStore | null>("load_clients");
+  return v && v.version === 1 ? { ...emptyStore(), ...v } : emptyStore();
+}
+
+export async function saveClientStore(s: Settings, store: ClientStore): Promise<void> {
+  if (s.demo || !inTauri) { demoStore = store; return; }
+  await invoke("save_clients", { data: store });
+}
+
+/** Full path of a paper in the client folder (Windows separators when the folder has them). */
+export function clientPath(dir: string, rel: string): string {
+  const sep = dir.includes("\\") ? "\\" : "/";
+  return dir.replace(/[\\/]+$/, "") + sep + rel.split("/").join(sep);
 }

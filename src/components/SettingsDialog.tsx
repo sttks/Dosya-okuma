@@ -20,6 +20,11 @@ export function SettingsDialog({ settings, onClose, onSave, onImport }: { settin
     if (typeof dir === "string") setS({ ...s, archiveDir: dir });
   };
 
+  const pickClients = async () => {
+    const dir = await open({ directory: true, defaultPath: s.clientsDir || undefined });
+    if (typeof dir === "string") setS({ ...s, clientsDir: dir });
+  };
+
   const copySchema = async () => {
     try {
       await navigator.clipboard.writeText(await yargiproSchema());
@@ -43,6 +48,14 @@ export function SettingsDialog({ settings, onClose, onSave, onImport }: { settin
           <button className="btn" type="button" onClick={pick} disabled={!inTauri}>Seç</button>
         </div>
         <p className="note">OneDrive içinde bir klasör seçin. İki bilgisayar da aynı klasörü kullanır.</p>
+      </div>
+      <div className="field">
+        <label htmlFor="cdir">Müvekkil evrakları klasörü</label>
+        <div className="inline">
+          <input id="cdir" value={s.clientsDir} onChange={(e) => setS({ ...s, clientsDir: e.target.value })} placeholder="Vekaletnamelerin bulunduğu klasör" />
+          <button className="btn" type="button" onClick={pickClients} disabled={!inTauri}>Seç</button>
+        </div>
+        <p className="note">Müvekkiller bölümü bu klasördeki vekaletnameleri okur. Okuma bu bilgisayarda yapılır.</p>
       </div>
       <div className="opts">
         <label htmlFor="dl"><input type="checkbox" id="dl" checked={s.isDownloader} onChange={(e) => setS({ ...s, isDownloader: e.target.checked })} /> UYAP'tan indirmeyi bu bilgisayar yapsın (Yargı PRO bu bilgisayarda kurulu)</label>

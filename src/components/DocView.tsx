@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { CaseDoc, CaseFile } from "../types";
 import { openExternally, readForPreview } from "../api";
 import { formatDate } from "../format";
@@ -11,7 +11,7 @@ type State =
   | { s: "error"; msg: string };
 
 /** Shows one document. PDFs use the built-in viewer of Windows' WebView2; TIFF pages show as images. */
-export function DocView({ c, doc, demo }: { c: CaseFile; doc: CaseDoc; demo: boolean }) {
+export function DocView({ c, doc, demo, demoPaper }: { c?: CaseFile; doc: CaseDoc; demo: boolean; demoPaper?: ReactNode }) {
   const [st, setSt] = useState<State>({ s: "loading" });
 
   useEffect(() => {
@@ -36,7 +36,8 @@ export function DocView({ c, doc, demo }: { c: CaseFile; doc: CaseDoc; demo: boo
     return () => { alive = false; urls.forEach(URL.revokeObjectURL); };
   }, [doc.path, demo]);
 
-  if (demo) {
+  if (demo && demoPaper) return <div className="paper">{demoPaper}</div>;
+  if (demo && c) {
     return (
       <div className="paper">
         <h4>T.C.<br />{c.court.toLocaleUpperCase("tr")}</h4>
@@ -47,6 +48,7 @@ export function DocView({ c, doc, demo }: { c: CaseFile; doc: CaseDoc; demo: boo
       </div>
     );
   }
+  if (demo) return null;
   if (st.s === "loading") return <p className="empty">Açılıyor…</p>;
   if (st.s === "pdf") return <iframe className="pdfframe" src={st.url} title={doc.name} />;
   if (st.s === "pages") return <div className="pages">{st.urls.map((u, i) => <img key={u} src={u} alt={`${doc.name}, sayfa ${i + 1}`} />)}</div>;

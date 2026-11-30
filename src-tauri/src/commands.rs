@@ -277,3 +277,24 @@ pub async fn yargipro_schema(app: AppHandle) -> Result<String, String> {
     })
     .await
 }
+
+/// Files in the client folder. Returns the folder too, so the window can build full paths.
+#[tauri::command]
+pub async fn list_client_files(app: AppHandle) -> Result<Vec<crate::clients::ClientFile>, String> {
+    let s = settings::load(&app).unwrap_or_default();
+    if s.clients_dir.trim().is_empty() {
+        return Err("Müvekkil klasörü seçilmemiş.".into());
+    }
+    let root = PathBuf::from(s.clients_dir.trim());
+    blocking(move || crate::clients::list(&root)).await
+}
+
+#[tauri::command]
+pub fn load_clients(app: AppHandle) -> Result<Value, String> {
+    crate::clients::load(&archive_dir(&app)?)
+}
+
+#[tauri::command]
+pub fn save_clients(app: AppHandle, data: Value) -> Result<(), String> {
+    crate::clients::save(&archive_dir(&app)?, &data)
+}

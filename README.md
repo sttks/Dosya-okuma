@@ -7,6 +7,17 @@ UYAP dava dosyalarını tek, sade bir ekranda okumak, arşivlemek ve tek tıkla 
 - **Okuma:** Dosya listesi, evrak listesi ve tek tıkla önizleme. PDF ve TIFF evraklar uygulama içinde açılır.
 - **Yazdırma:** "Dosyayı yazdır" tüm evrakları tarih sırasıyla tek belgede birleştirip varsayılan yazıcıya gönderir. Kapak sayfası ve "sadece basılmamışlar" seçeneği vardır.
 
+## Müvekkiller
+
+Yan menüdeki **Müvekkiller** bölümü, bilgisayardaki müvekkil evrakları klasörünü okur ve vekaletnamelerden müvekkil listesini kendisi çıkarır: ad soyad veya şirket unvanı, T.C. kimlik no (sağlama hanesiyle doğrulanır), vergi no, adres, telefon, doğum tarihi, baba adı, noter, yevmiye no ve vekaletname tarihi.
+
+- **Klasör düzeni:** Her müvekkil için bir alt klasör en iyi sonucu verir (`Müvekkiller\Ahmet Yılmaz\vekaletname.pdf`). O klasördeki tüm evraklar o müvekkile bağlanır. Klasörde vekaletname okunamazsa müvekkil yine klasör adıyla listelenir. Tek klasörde karışık duran evraklardan ise yalnızca vekaletnameler müvekkil olur.
+- **Taranmış evraklar:** Metni olmayan PDF'ler, JPG/PNG fotoğraflar ve TIFF'ler Türkçe yazı tanıma (Tesseract OCR) ile okunur. Motor ve Türkçe dil verisi uygulamanın içindedir; evraklar internete veya başka bir yere gönderilmez.
+- **Hız:** Yalnız yeni veya değişmiş evraklar okunur. İlk tarama sayfa başına 1-2 saniye sürebilir, yarıda durdurulursa kaldığı yerden devam eder.
+- **Düzeltme:** Her bilgi "Düzelt" ile değiştirilebilir. Elle düzeltilen alanlar sonraki taramalarda ezilmez. "Listeden çıkar" evrakları silmez.
+- **Dosyalarla bağlantı:** Adı dosyanın taraf bilgisinde geçen müvekkilin sayfasında o dosyalar listelenir, tıklayınca Dosyalar bölümünde açılır.
+- Liste arşiv klasöründe `muvekkiller.json` olarak tutulur; iki bilgisayar da aynı listeyi görür. Müvekkil klasörünün yolu her bilgisayarda ayrı seçilir.
+
 ## Kurulum
 
 1. GitHub'da bu deponun **Actions** sekmesinden son başarılı "Windows kurulum dosyası" çalışmasını açın ve `DosyaMasasi-kurulum` dosyasını indirin.
@@ -31,6 +42,7 @@ UYAP dava dosyalarını tek, sade bir ekranda okumak, arşivlemek ve tek tıkla 
 - **Yargı PRO çıktı alanları gerçek kurulumda doğrulanmadı.** Komut adları Yargı PRO belgelerinden alındı. Döndürdüğü JSON alan adları ise tahminî listelerle okunuyor (`src-tauri/src/yargipro.rs`). İlk gerçek kullanımda Ayarlar › Gelişmiş › "Komut şemasını kopyala" çıktısıyla kontrol edilmeli.
 - **UDF önizleme yok.** UDF evrakın yanında aynı adlı bir PDF varsa o gösterilir. Yoksa "Varsayılan programda aç" UYAP Doküman Editörü'nü açar. UDF evraklar birleşik baskıya da girmez, atlananlar baskı sonunda listelenir.
 - iPhone sürümü yok (karar: önce yalnızca Windows).
+- Müvekkil bilgisi çıkarma örnek vekaletnamelerle denendi; gerçek noter vekaletnamelerinin farklı yazım biçimlerinde bazı alanlar boş kalabilir. El yazısı okunmaz.
 
 ## Geliştirme
 
