@@ -59,3 +59,16 @@ describe("matchesParties", () => {
     expect(matchesParties({ ...c, name: "Yılmaz İnşaat A.Ş.", kind: "şirket" }, "Yılmaz İnşaat A.Ş. – Demir Yapı Ltd.")).toBe(true);
   });
 });
+
+describe("lawyer numbers", () => {
+  it("drops a person whose number is a lawyer's in other papers", () => {
+    const files = [f("a.pdf"), f("b.pdf"), f("c.pdf")];
+    const store = emptyStore();
+    store.analyses = {
+      "a.pdf": { size: 10, mtime: 1, isVek: true, people: [{ name: "Ali Can", kind: "kişi", tc: "10000000146" }], lawyerTcs: ["20000000046"] },
+      "b.pdf": { size: 10, mtime: 1, isVek: true, people: [{ name: "Ece Su", kind: "kişi", tc: "12345678950" }], lawyerTcs: ["20000000046"] },
+      "c.pdf": { size: 10, mtime: 1, isVek: true, people: [{ name: "Doğum Tarihi Olan", kind: "kişi", tc: "20000000046" }] },
+    };
+    expect(buildClients(files, store).map((c) => c.name)).toEqual(["Ali Can", "Ece Su"]);
+  });
+});

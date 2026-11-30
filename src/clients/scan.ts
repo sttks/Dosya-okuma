@@ -39,7 +39,7 @@ export function planReads(files: ClientFile[], analyses: Record<string, Analysis
 
 export function analyse(text: string, f: ClientFile): Analysis {
   const v = parseVekaletname(text);
-  return { size: f.size, mtime: f.mtime, isVek: v.isVekaletname && v.people.length > 0, people: v.people, noter: v.noter, yevmiye: v.yevmiye, date: v.date };
+  return { size: f.size, mtime: f.mtime, isVek: v.isVekaletname && v.people.length > 0, people: v.people, noter: v.noter, yevmiye: v.yevmiye, date: v.date, lawyerTcs: v.lawyerTcs };
 }
 
 const keyOf = (p: Person) => (p.tc ? `tc:${p.tc}` : p.vergiNo ? `vn:${p.vergiNo}` : `ad:${nameKey(p.name)}`);
@@ -50,6 +50,12 @@ const FIELDS: EditableField[] = ["name", "tc", "vergiNo", "phone", "address", "b
 export function buildClients(files: ClientFile[], store: ClientStore): Client[] {
   const byGroup = new Map<string, ClientFile[]>();
   for (const f of files) byGroup.set(f.group, [...(byGroup.get(f.group) ?? []), f]);
+
+  // The lawyers' own numbers turn up in nearly every vekaletname. A number seen as a lawyer's
+  // in two or more papers is never a client, even where one paper's layout hides the "Av.".
+  const lawyerCount = new Map<string, number>();
+  for (const a of Object.values(store.analyses)) for (const t of a.lawyerTcs ?? []) lawyerCount.set(t, (lawyerCount.get(t) ?? 0) + 1);
+  const isLawyer = (p: Person) => !!p.tc && (lawyerCount.get(p.tc) ?? 0) >= 2;
 
   const found = new Map<string, Client>();
   const add = (c: Client) => {
@@ -69,7 +75,7 @@ export function buildClients(files: ClientFile[], store: ClientStore): Client[] 
       // Newest vekaletname first, so its details win.
       .sort((x, y) => y.f.mtime - x.f.mtime);
     const people = new Map<string, { p: Person; a: Analysis; rel: string }>();
-    for (const { f, a } of vek) for (const p of a.people) if (p.name || p.tc) {
+    for (const { f, a } of vek) for (const p of a.people) if ((p.name || p.tc) && !isLawyer(p)) {
       const k = keyOf(p);
       if (!people.has(k)) people.set(k, { p, a, rel: f.rel });
     }

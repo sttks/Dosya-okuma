@@ -19,6 +19,7 @@ export interface Analysis {
   noter?: string;
   yevmiye?: string;
   date?: string;
+  lawyerTcs?: string[];
   failed?: string;
 }
 
