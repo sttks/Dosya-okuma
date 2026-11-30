@@ -160,3 +160,4 @@ details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .editgrid .wide { grid-column: 1 / -1; }
 .editgrid .field span { font-weight: 600; font-size: 13px; }
 .efoot { display: flex; gap: 10px; align-items: center; }
+.paper.text { white-space: pre-wrap; font-size: 13.5px; }

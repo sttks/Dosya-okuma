@@ -41,7 +41,10 @@ export function SyncDialog({ demo, localOnly = false, onClose, onDone }: { demo:
     let un: (() => void) | undefined;
     listen<number>("sync-progress", (e) => goTo(e.payload)).then((f) => (un = f));
     syncFromUyap(localOnly)
-      .then((r) => onDone(r.newDocs ? `${r.casesWithNew} dosyada ${r.newDocs} evrak arşive eklendi` : "Arşive eklenecek yeni evrak bulunamadı"))
+      .then((r) => {
+        const main = r.newDocs ? `${r.casesWithNew} dosyada ${r.newDocs} evrak arşive eklendi.` : "Arşive eklenecek yeni evrak bulunamadı.";
+        onDone(r.notLocal ? `${main} Yargı PRO'nun henüz indirmediği ${r.notLocal} dosya atlandı.` : main);
+      })
       .catch((e) => {
         setError(String(e));
         setSteps((ss) => ss.map((s) => (s.state === "now" ? { ...s, state: "error" } : s)));

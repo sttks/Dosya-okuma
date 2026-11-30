@@ -33,6 +33,8 @@ Yan menüdeki **Müvekkiller** bölümü, bilgisayardaki müvekkil evrakları kl
 3. Dosya Masası › Ayarlar: arşiv klasörü olarak OneDrive içinde bir klasör seçin (varsayılan `OneDrive\Dosya Masası`) ve "UYAP'tan indirmeyi bu bilgisayar yapsın"ı işaretleyin.
 4. "UYAP'tan güncelle"ye basın. İlk eşitleme tüm açık dosyaları taradığı için uzun sürebilir.
 
+**Yargı PRO klasörü:** Ayarlar'da "Yargı PRO'nun dosyaları indirdiği klasör" seçilirse evraklar Yargı PRO'nun dava klasörlerinden (`uyap-project.json`) doğrudan okunur. UDF'lerin metin kopyası ve TIFF'lerin PDF kopyası da alınır; böylece UDF'ler önizlenir ve birleşik baskıya girer.
+
 **Deneme için:** Ayarlar › "Yargı PRO'da indirilmiş dosyaları içe aktar" UYAP'a bağlanmadan, Yargı PRO'nun bilgisayarda zaten tuttuğu evrakları arşive kopyalar. "Yalnız okuma" modunda da çalışır.
 
 **Diğer bilgisayarda:** Ayarlar'dan aynı OneDrive klasörünü seçin, indirme kutusunu boş bırakın. "Yenile" arşivi yeniden okur.
@@ -40,7 +42,7 @@ Yan menüdeki **Müvekkiller** bölümü, bilgisayardaki müvekkil evrakları kl
 ## Bilinen sınırlar (ilk sürüm)
 
 - **Yargı PRO çıktı alanları gerçek kurulumda doğrulanmadı.** Komut adları Yargı PRO belgelerinden alındı. Döndürdüğü JSON alan adları ise tahminî listelerle okunuyor (`src-tauri/src/yargipro.rs`). İlk gerçek kullanımda Ayarlar › Gelişmiş › "Komut şemasını kopyala" çıktısıyla kontrol edilmeli.
-- **UDF önizleme yok.** UDF evrakın yanında aynı adlı bir PDF varsa o gösterilir. Yoksa "Varsayılan programda aç" UYAP Doküman Editörü'nü açar. UDF evraklar birleşik baskıya da girmez, atlananlar baskı sonunda listelenir.
+- **UDF'ler metin olarak gösterilir.** Yargı PRO klasörü seçiliyse UDF'nin Yargı PRO'nun çıkardığı metin kopyası gösterilir ve basılır; biçim (yazı tipi, tablo düzeni) korunmaz. Metin kopyası olmayan UDF "Varsayılan programda aç" ile UYAP Doküman Editörü'nde açılır.
 - iPhone sürümü yok (karar: önce yalnızca Windows).
 - Müvekkil bilgisi çıkarma örnek vekaletnamelerle denendi; gerçek noter vekaletnamelerinin farklı yazım biçimlerinde bazı alanlar boş kalabilir. El yazısı okunmaz.
 

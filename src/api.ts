@@ -12,6 +12,7 @@ const defaultSettings: Settings = {
   archiveDir: "",
   isDownloader: false,
   yargiproPath: "",
+  yargiproDir: "",
   addCoverPage: true,
   demo: !inTauri,
   clientsDir: "",
@@ -53,8 +54,15 @@ export async function markPrinted(docIds: string[]): Promise<void> {
 }
 
 /** Returns a document as bytes ready to show and print: PDF stays PDF, TIFF pages come back as PNGs. */
-export async function readForPreview(path: string): Promise<{ kind: "pdf"; bytes: Uint8Array } | { kind: "pages"; pages: Uint8Array[] } | { kind: "unsupported"; reason: string }> {
-  const r = await invoke<{ kind: string; bytes?: number[]; pages?: number[][]; reason?: string }>("read_for_preview", { path });
+export type PreviewData =
+  | { kind: "pdf"; bytes: Uint8Array }
+  | { kind: "pages"; pages: Uint8Array[] }
+  | { kind: "text"; text: string }
+  | { kind: "unsupported"; reason: string };
+
+export async function readForPreview(path: string): Promise<PreviewData> {
+  const r = await invoke<{ kind: string; bytes?: number[]; pages?: number[][]; text?: string; reason?: string }>("read_for_preview", { path });
+  if (r.kind === "text") return { kind: "text", text: r.text ?? "" };
   if (r.kind === "pdf") return { kind: "pdf", bytes: new Uint8Array(r.bytes!) };
   if (r.kind === "pages") return { kind: "pages", pages: r.pages!.map((p) => new Uint8Array(p)) };
   return { kind: "unsupported", reason: r.reason ?? "Bu evrak türü önizlenemiyor." };

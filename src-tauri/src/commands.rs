@@ -104,6 +104,8 @@ pub async fn bridge_status(app: AppHandle) -> BridgeStatus {
 pub struct SyncResult {
     new_docs: usize,
     cases_with_new: usize,
+    /// Cases Yargı PRO has not downloaded to this computer yet (skipped).
+    not_local: usize,
 }
 
 #[tauri::command]
@@ -125,6 +127,18 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path, local_only: bool) -> Result<S
     };
     let e2s = |e: yp::YpError| e.message;
 
+    // Importing from Yargı PRO's folder needs neither the app nor its command.
+    if local_only && !s.yargipro_dir.trim().is_empty() {
+        step(2);
+        let mut idx: Index = archive::load_index(dir)?;
+        idx.version = 1;
+        step(3);
+        let r = import_folder(Path::new(s.yargipro_dir.trim()), dir, &mut idx)?;
+        archive::save_index(dir, &idx)?;
+        step(4);
+        return Ok(r);
+    }
+
     step(0);
     let y = Yp::locate(&s.yargipro_path).ok_or("Yargı PRO bu bilgisayarda bulunamadı.")?;
     let durum = y.run(&["durum"]).map_err(e2s)?;
@@ -140,6 +154,21 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path, local_only: bool) -> Result<S
     step(2);
     let mut idx: Index = archive::load_index(dir)?;
     idx.version = 1;
+
+    // Preferred path: read Yargı PRO's own case folders directly.
+    if !s.yargipro_dir.trim().is_empty() {
+        if !local_only && idx.last_sync.is_some() {
+            refresh_changed_cases(&y, &idx)?;
+        }
+        step(3);
+        let r = import_folder(Path::new(s.yargipro_dir.trim()), dir, &mut idx)?;
+        if !local_only {
+            idx.last_sync = Some(archive::now());
+        }
+        archive::save_index(dir, &idx)?;
+        step(4);
+        return Ok(r);
+    }
 
     // Case details for every open lawyer-portal case (read-only, quick).
     let all = y.run(&["dosyalarim", "--portal", "avukat"]).map_err(e2s)?;
@@ -177,10 +206,24 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path, local_only: bool) -> Result<S
     };
 
     let known: HashSet<String> = idx.cases.iter().flat_map(|c| c.docs.iter().map(|d| d.id.clone())).collect();
-    let (mut new_docs, mut cases_with_new) = (0usize, 0usize);
+    let (mut new_docs, mut cases_with_new, mut not_local) = (0usize, 0usize, 0usize);
+    // Clone a case Yargı PRO has never downloaded only when it had a movement since the last sync;
+    // on an import or a first run, cases that are not on this computer are skipped.
+    let may_clone = !local_only && idx.last_sync.is_some();
 
     for rf in targets {
-        let docs_v = y.run(&["evraklar", &rf]).map_err(e2s)?;
+        let docs_v = match y.run(&["evraklar", &rf]) {
+            Ok(v) => v,
+            Err(e) if e.is_not_found() && may_clone => {
+                y.run_patient(&["klonla", &rf]).map_err(e2s)?;
+                y.run(&["evraklar", &rf]).map_err(e2s)?
+            }
+            Err(e) if e.is_not_found() => {
+                not_local += 1;
+                continue;
+            }
+            Err(e) => return Err(e.message),
+        };
         let docs: Vec<Value> = yp::rows(&docs_v, yp::DOC_ROWS).into_iter().cloned().collect();
         let fresh: Vec<&Value> = docs.iter().filter(|d| yp::pick(d, yp::DOC_ID).map(|id| !known.contains(&id)).unwrap_or(false)).collect();
         if fresh.is_empty() {
@@ -229,7 +272,7 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path, local_only: bool) -> Result<S
             let name = yp::pick(d, yp::DOC_NAME).unwrap_or_else(|| "Evrak".into());
             let date = yp::pick(d, yp::DOC_DATE).map(|x| yp::iso_date(&x)).unwrap_or_default();
             step(3);
-            let entry = archive::place(dir, &idx.cases[pos], &id, &name, &date, &src)?;
+            let entry = archive::place(dir, &idx.cases[pos], &id, &name, &date, &src, None)?;
             idx.cases[pos].docs.push(entry);
         }
         let added = idx.cases[pos].docs.len() - before;
@@ -247,7 +290,86 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path, local_only: bool) -> Result<S
     }
     archive::save_index(dir, &idx)?;
     step(4);
-    Ok(SyncResult { new_docs, cases_with_new })
+    Ok(SyncResult { new_docs, cases_with_new, not_local })
+}
+
+/// Asks Yargı PRO to bring cases with movements since the last sync up to date on disk.
+fn refresh_changed_cases(y: &Yp, idx: &Index) -> Result<(), String> {
+    let days = (((archive::now() - idx.last_sync.unwrap_or(0)) / 86_400) + 1).clamp(1, 30).to_string();
+    let mut refs: HashSet<String> = HashSet::new();
+    for cmd in ["gelen-evraklar", "hareketler"] {
+        let v = y.run(&[cmd, "--gun", &days]).map_err(|e| e.message)?;
+        for r in yp::rows(&v, yp::CHANGED_ROWS) {
+            if let Some(rf) = yp::pick(r, yp::CASE_REF) {
+                refs.insert(rf);
+            }
+        }
+    }
+    for rf in refs {
+        match y.run_patient(&["esitle", &rf]) {
+            Ok(_) => {}
+            Err(e) if e.is_not_found() => {
+                y.run_patient(&["klonla", &rf]).map_err(|e| e.message)?;
+            }
+            Err(e) => return Err(e.message),
+        }
+    }
+    Ok(())
+}
+
+/// Copies every document found in Yargı PRO's case folders into the archive (once).
+fn import_folder(root: &Path, dir: &Path, idx: &mut Index) -> Result<SyncResult, String> {
+    if !root.is_dir() {
+        return Err(format!("Yargı PRO klasörü bulunamadı: {}", root.display()));
+    }
+    let found = crate::yargidir::find_cases(root);
+    if found.is_empty() {
+        return Err("Seçilen klasörde Yargı PRO dava klasörü bulunamadı. Yargı PRO'nun dosyaları indirdiği ana klasörü seçin.".into());
+    }
+    let (mut new_docs, mut cases_with_new) = (0usize, 0usize);
+    for fc in found {
+        let p = &fc.project;
+        let esas = if p.esas_no.is_empty() { String::new() } else { format!("{} E.", p.esas_no) };
+        let pos = match idx.cases.iter().position(|c| c.case_ref == p.dosya_id) {
+            Some(i) => {
+                if !fc.parties.is_empty() {
+                    idx.cases[i].parties = fc.parties.clone();
+                }
+                i
+            }
+            None => {
+                idx.cases.push(IndexCase { case_ref: p.dosya_id.clone(), court: p.mahkeme.clone(), esas, parties: fc.parties.clone(), docs: vec![] });
+                idx.cases.len() - 1
+            }
+        };
+        let before = idx.cases[pos].docs.len();
+        for ev in &p.evraklar {
+            let key = if ev.stable_key.is_empty() { &ev.evrak_id } else { &ev.stable_key };
+            if key.is_empty() {
+                continue;
+            }
+            // Ids must be unique across cases too (printed.json is shared by all cases).
+            let id = format!("{}/{}", p.dosya_id, key);
+            if idx.cases[pos].docs.iter().any(|d| d.id == id) {
+                continue;
+            }
+            let src = fc.dir.join(&ev.path);
+            if !src.is_file() {
+                continue;
+            }
+            let readable = (!ev.md_path.is_empty()).then(|| fc.dir.join(&ev.md_path));
+            let name = if ev.is_ek_evrak { format!("Ek: {}", ev.tur) } else { ev.tur.clone() };
+            let entry = archive::place(dir, &idx.cases[pos], &id, &name, &crate::yargidir::iso(&ev.tarih), &src, readable.as_deref())?;
+            idx.cases[pos].docs.push(entry);
+        }
+        let added = idx.cases[pos].docs.len() - before;
+        if added > 0 {
+            new_docs += added;
+            cases_with_new += 1;
+            archive::save_index(dir, idx)?;
+        }
+    }
+    Ok(SyncResult { new_docs, cases_with_new, not_local: 0 })
 }
 
 #[tauri::command]

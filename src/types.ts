@@ -27,6 +27,7 @@ export interface Settings {
   archiveDir: string;        // usually inside OneDrive
   isDownloader: boolean;     // true only on the one computer that runs Yargı PRO downloads
   yargiproPath: string;      // empty = find automatically
+  yargiproDir: string;       // Yargı PRO's download folder; when set, documents are read from it directly
   addCoverPage: boolean;
   demo: boolean;             // show sample cases, touch nothing on disk
   clientsDir: string;        // folder on this computer with client papers (vekaletnameler etc.)
@@ -40,7 +41,7 @@ export interface SyncStep {
 export interface SyncResult {
   newDocs: number;
   casesWithNew: number;
-  message?: string;
+  notLocal: number;
 }
 
 export interface BridgeStatus {
