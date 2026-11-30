@@ -104,6 +104,8 @@ pub async fn bridge_status(app: AppHandle) -> BridgeStatus {
 pub struct SyncResult {
     new_docs: usize,
     cases_with_new: usize,
+    /// Cases Yargı PRO has not downloaded to this computer yet (skipped).
+    not_local: usize,
 }
 
 #[tauri::command]
@@ -177,10 +179,24 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path, local_only: bool) -> Result<S
     };
 
     let known: HashSet<String> = idx.cases.iter().flat_map(|c| c.docs.iter().map(|d| d.id.clone())).collect();
-    let (mut new_docs, mut cases_with_new) = (0usize, 0usize);
+    let (mut new_docs, mut cases_with_new, mut not_local) = (0usize, 0usize, 0usize);
+    // Clone a case Yargı PRO has never downloaded only when it had a movement since the last sync;
+    // on an import or a first run, cases that are not on this computer are skipped.
+    let may_clone = !local_only && idx.last_sync.is_some();
 
     for rf in targets {
-        let docs_v = y.run(&["evraklar", &rf]).map_err(e2s)?;
+        let docs_v = match y.run(&["evraklar", &rf]) {
+            Ok(v) => v,
+            Err(e) if e.is_not_found() && may_clone => {
+                y.run_patient(&["klonla", &rf]).map_err(e2s)?;
+                y.run(&["evraklar", &rf]).map_err(e2s)?
+            }
+            Err(e) if e.is_not_found() => {
+                not_local += 1;
+                continue;
+            }
+            Err(e) => return Err(e.message),
+        };
         let docs: Vec<Value> = yp::rows(&docs_v, yp::DOC_ROWS).into_iter().cloned().collect();
         let fresh: Vec<&Value> = docs.iter().filter(|d| yp::pick(d, yp::DOC_ID).map(|id| !known.contains(&id)).unwrap_or(false)).collect();
         if fresh.is_empty() {
@@ -247,7 +263,7 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path, local_only: bool) -> Result<S
     }
     archive::save_index(dir, &idx)?;
     step(4);
-    Ok(SyncResult { new_docs, cases_with_new })
+    Ok(SyncResult { new_docs, cases_with_new, not_local })
 }
 
 #[tauri::command]

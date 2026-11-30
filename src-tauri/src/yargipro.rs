@@ -20,6 +20,25 @@ pub struct Yp {
 pub struct YpError {
     pub code: i32,
     pub message: String,
+    /// Yargı PRO's own error code from stderr, e.g. "NOT_FOUND".
+    pub hata: Option<String>,
+}
+
+impl YpError {
+    fn plain(code: i32, message: String) -> Self {
+        YpError { code, message, hata: None }
+    }
+    pub fn is_not_found(&self) -> bool {
+        self.hata.as_deref() == Some("NOT_FOUND")
+    }
+}
+
+fn hata_code(stderr: &str) -> Option<String> {
+    stderr
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter_map(|v| v.get("hata")?.get("code")?.as_str().map(String::from))
+        .last()
 }
 
 impl std::fmt::Display for YpError {
@@ -87,14 +106,14 @@ impl Yp {
         c.args(args);
         let out = crate::sys::hidden(&mut c)
             .output()
-            .map_err(|e| YpError { code: -1, message: format!("Yargı PRO komutu çalıştırılamadı: {e}") })?;
+            .map_err(|e| YpError::plain(-1, format!("Yargı PRO komutu çalıştırılamadı: {e}")))?;
         let code = out.status.code().unwrap_or(-1);
         let stderr = String::from_utf8_lossy(&out.stderr);
         if code != 0 {
-            return Err(YpError { code, message: explain(code, &stderr) });
+            return Err(YpError { code, message: explain(code, &stderr), hata: hata_code(&stderr) });
         }
         let stdout = String::from_utf8_lossy(&out.stdout);
-        serde_json::from_str(stdout.trim()).map_err(|e| YpError { code: -2, message: format!("Yargı PRO çıktısı okunamadı: {e}") })
+        serde_json::from_str(stdout.trim()).map_err(|e| YpError::plain(-2, format!("Yargı PRO çıktısı okunamadı: {e}")))
     }
 
     /// Runs a command once more after a short wait if Yargı PRO says it is busy (exit 6).
@@ -198,5 +217,6 @@ mod tests {
         let e = explain(6, r#"{"hata":{"code":"READ_ONLY_MODE","message":"x"}}"#);
         assert!(e.contains("Tam erişim"));
         assert!(explain(5, "").contains("UYAP oturumu"));
+        assert_eq!(hata_code(r#"{"hata":{"code":"NOT_FOUND","message":"dava yerelde bulunamadı"}}"#).as_deref(), Some("NOT_FOUND"));
     }
 }

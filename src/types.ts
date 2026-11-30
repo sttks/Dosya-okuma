@@ -39,7 +39,7 @@ export interface SyncStep {
 export interface SyncResult {
   newDocs: number;
   casesWithNew: number;
-  message?: string;
+  notLocal: number;
 }
 
 export interface BridgeStatus {
