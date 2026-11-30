@@ -107,16 +107,19 @@ pub struct SyncResult {
 }
 
 #[tauri::command]
-pub async fn sync_from_uyap(app: AppHandle) -> Result<SyncResult, String> {
+pub async fn sync_from_uyap(app: AppHandle, local_only: Option<bool>) -> Result<SyncResult, String> {
     let s = settings::load(&app).unwrap_or_default();
     if !s.is_downloader {
         return Err("Bu bilgisayar indirme için ayarlanmamış.".into());
     }
     let dir = archive_dir(&app)?;
-    blocking(move || sync(&app, &s, &dir)).await
+    let local_only = local_only.unwrap_or(false);
+    blocking(move || sync(&app, &s, &dir, local_only)).await
 }
 
-fn sync(app: &AppHandle, s: &Settings, dir: &Path) -> Result<SyncResult, String> {
+/// `local_only`: take only what Yargı PRO has already downloaded. No UYAP sweep, no downloads,
+/// so it also works when Yargı PRO is in "Yalnız okuma" mode.
+fn sync(app: &AppHandle, s: &Settings, dir: &Path, local_only: bool) -> Result<SyncResult, String> {
     let step = |i: u32| {
         let _ = app.emit("sync-progress", i);
     };
@@ -125,12 +128,14 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path) -> Result<SyncResult, String>
     step(0);
     let y = Yp::locate(&s.yargipro_path).ok_or("Yargı PRO bu bilgisayarda bulunamadı.")?;
     let durum = y.run(&["durum"]).map_err(e2s)?;
-    if yp::pick(&durum, &["modu"]).as_deref() != Some("tam") {
+    if !local_only && yp::pick(&durum, &["modu"]).as_deref() != Some("tam") {
         return Err("Yargı PRO \"Yalnız okuma\" modunda. İndirme için Yargı PRO › Ayarlar › Komut satırı › \"Tam erişim\"i seçin.".into());
     }
 
     step(1);
-    y.run_patient(&["supur"]).map_err(e2s)?;
+    if !local_only {
+        y.run_patient(&["supur"]).map_err(e2s)?;
+    }
 
     step(2);
     let mut idx: Index = archive::load_index(dir)?;
@@ -154,6 +159,7 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path) -> Result<SyncResult, String>
 
     // Which cases to look into: everything on the first run, afterwards only cases with movements.
     let targets: Vec<String> = match idx.last_sync {
+        _ if local_only => meta.keys().cloned().collect(),
         None => meta.keys().cloned().collect(),
         Some(t) => {
             let days = (((archive::now() - t) / 86_400) + 1).clamp(1, 30).to_string();
@@ -181,7 +187,7 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path) -> Result<SyncResult, String>
             continue;
         }
         // Download the case if any new document is not on disk yet.
-        let docs = if fresh.iter().any(|d| yp::pick_bool(d, yp::DOC_LOCAL) == Some(false)) {
+        let docs = if !local_only && fresh.iter().any(|d| yp::pick_bool(d, yp::DOC_LOCAL) == Some(false)) {
             y.run_patient(&["esitle", &rf]).map_err(e2s)?;
             let v = y.run(&["evraklar", &rf]).map_err(e2s)?;
             yp::rows(&v, yp::DOC_ROWS).into_iter().cloned().collect()
@@ -236,7 +242,9 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path) -> Result<SyncResult, String>
     }
 
     step(3);
-    idx.last_sync = Some(archive::now());
+    if !local_only {
+        idx.last_sync = Some(archive::now());
+    }
     archive::save_index(dir, &idx)?;
     step(4);
     Ok(SyncResult { new_docs, cases_with_new })

@@ -11,8 +11,16 @@ const LABELS = [
   "Evraklar arşiv klasörüne yerleştiriliyor",
 ];
 
-export function SyncDialog({ demo, onClose, onDone }: { demo: boolean; onClose: () => void; onDone: (msg: string) => void }) {
-  const [steps, setSteps] = useState<SyncStep[]>(LABELS.map((label, i) => ({ label, state: i === 0 ? "now" : "wait" })));
+const LOCAL_LABELS = [
+  "Yargı PRO kontrol ediliyor",
+  "UYAP'a bağlanılmıyor, yalnız indirilmiş dosyalar alınacak",
+  "Yargı PRO'daki dosyalar ve evraklar okunuyor",
+  "Evraklar arşiv klasörüne yerleştiriliyor",
+];
+
+export function SyncDialog({ demo, localOnly = false, onClose, onDone }: { demo: boolean; localOnly?: boolean; onClose: () => void; onDone: (msg: string) => void }) {
+  const labels = localOnly ? LOCAL_LABELS : LABELS;
+  const [steps, setSteps] = useState<SyncStep[]>(labels.map((label, i) => ({ label, state: i === 0 ? "now" : "wait" })));
   const [error, setError] = useState<string | null>(null);
   const started = useRef(false);
 
@@ -32,17 +40,17 @@ export function SyncDialog({ demo, onClose, onDone }: { demo: boolean; onClose: 
     }
     let un: (() => void) | undefined;
     listen<number>("sync-progress", (e) => goTo(e.payload)).then((f) => (un = f));
-    syncFromUyap()
-      .then((r) => onDone(r.newDocs ? `${r.casesWithNew} dosyada ${r.newDocs} yeni evrak indirildi` : "Yeni evrak yok"))
+    syncFromUyap(localOnly)
+      .then((r) => onDone(r.newDocs ? `${r.casesWithNew} dosyada ${r.newDocs} evrak arşive eklendi` : "Arşive eklenecek yeni evrak bulunamadı"))
       .catch((e) => {
         setError(String(e));
         setSteps((ss) => ss.map((s) => (s.state === "now" ? { ...s, state: "error" } : s)));
       })
       .finally(() => un?.());
-  }, [demo, onDone]);
+  }, [demo, localOnly, onDone]);
 
   return (
-    <Modal title="UYAP'tan güncelleniyor" onClose={onClose} footer={<button className="btn" type="button" onClick={onClose}>Kapat</button>}>
+    <Modal title={localOnly ? "Yargı PRO'dan içe aktarılıyor" : "UYAP'tan güncelleniyor"} onClose={onClose} footer={<button className="btn" type="button" onClick={onClose}>Kapat</button>}>
       <ul className="steps">
         {steps.map((s) => (
           <li key={s.label} className={s.state}><span className="s">{s.state === "done" ? "✓" : s.state === "error" ? "!" : ""}</span><span>{s.label}</span></li>

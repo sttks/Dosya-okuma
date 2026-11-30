@@ -22,6 +22,8 @@ UYAP dava dosyalarını tek, sade bir ekranda okumak, arşivlemek ve tek tıkla 
 3. Dosya Masası › Ayarlar: arşiv klasörü olarak OneDrive içinde bir klasör seçin (varsayılan `OneDrive\Dosya Masası`) ve "UYAP'tan indirmeyi bu bilgisayar yapsın"ı işaretleyin.
 4. "UYAP'tan güncelle"ye basın. İlk eşitleme tüm açık dosyaları taradığı için uzun sürebilir.
 
+**Deneme için:** Ayarlar › "Yargı PRO'da indirilmiş dosyaları içe aktar" UYAP'a bağlanmadan, Yargı PRO'nun bilgisayarda zaten tuttuğu evrakları arşive kopyalar. "Yalnız okuma" modunda da çalışır.
+
 **Diğer bilgisayarda:** Ayarlar'dan aynı OneDrive klasörünü seçin, indirme kutusunu boş bırakın. "Yenile" arşivi yeniden okur.
 
 ## Bilinen sınırlar (ilk sürüm)

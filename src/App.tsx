@@ -9,7 +9,7 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { Reader } from "./components/Reader";
 import { Toast } from "./components/Toast";
 
-type Overlay = null | { t: "sync" } | { t: "print"; ref: string } | { t: "settings" } | { t: "reader"; ref: string; docId: string };
+type Overlay = null | { t: "sync"; localOnly?: boolean } | { t: "print"; ref: string } | { t: "settings" } | { t: "reader"; ref: string; docId: string };
 
 export default function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -92,6 +92,7 @@ export default function App() {
       {overlay?.t === "sync" && (
         <SyncDialog
           demo={settings.demo}
+          localOnly={overlay.localOnly}
           onClose={() => setOverlay(null)}
           onDone={(msg) => { setOverlay(null); setToast(msg); reload(settings); }}
         />
@@ -118,6 +119,7 @@ export default function App() {
           settings={settings}
           onClose={() => setOverlay(null)}
           onSave={async (s) => { await saveSettings(s); setSettings(s); setOverlay(null); reload(s); }}
+          onImport={async (s) => { await saveSettings(s); setSettings(s); setOverlay({ t: "sync", localOnly: true }); }}
         />
       )}
       {toast && <Toast text={toast} onGone={() => setToast(null)} />}

@@ -35,8 +35,8 @@ export async function bridgeStatus(): Promise<BridgeStatus> {
 }
 
 /** Asks Yargı PRO to sweep UYAP, then copies new documents into the archive. */
-export async function syncFromUyap(): Promise<SyncResult> {
-  return invoke<SyncResult>("sync_from_uyap");
+export async function syncFromUyap(localOnly = false): Promise<SyncResult> {
+  return invoke<SyncResult>("sync_from_uyap", { localOnly });
 }
 
 export async function markSeen(caseRef: string): Promise<void> {

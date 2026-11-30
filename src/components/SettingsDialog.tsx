@@ -5,7 +5,7 @@ import type { BridgeStatus, Settings } from "../types";
 import { bridgeStatus, inTauri, yargiproSchema } from "../api";
 import { Modal } from "./Modal";
 
-export function SettingsDialog({ settings, onClose, onSave }: { settings: Settings; onClose: () => void; onSave: (s: Settings) => void }) {
+export function SettingsDialog({ settings, onClose, onSave, onImport }: { settings: Settings; onClose: () => void; onSave: (s: Settings) => void; onImport: (s: Settings) => void }) {
   const [s, setS] = useState<Settings>(settings);
   const [status, setStatus] = useState<BridgeStatus | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -53,6 +53,8 @@ export function SettingsDialog({ settings, onClose, onSave }: { settings: Settin
         <div className="field">
           <label>Yargı PRO durumu</label>
           <p className={`status ${status?.appOpen && status.loggedIn && status.fullAccess ? "ok" : "warn"}`}>{status ? status.detail : "Kontrol ediliyor…"}</p>
+          <button className="btn" type="button" disabled={!inTauri || s.demo || !s.archiveDir} onClick={() => onImport(s)}>Yargı PRO'da indirilmiş dosyaları içe aktar</button>
+          <p className="note">UYAP'a bağlanmaz, yeni bir şey indirmez. Yargı PRO'nun bilgisayarda zaten tuttuğu evrakları arşive kopyalar. "Yalnız okuma" modunda da çalışır.</p>
           <details>
             <summary>Gelişmiş</summary>
             <div className="field">
