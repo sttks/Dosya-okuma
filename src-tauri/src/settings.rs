@@ -10,6 +10,8 @@ pub struct Settings {
     pub archive_dir: String,
     pub is_downloader: bool,
     pub yargipro_path: String,
+    /// Folder where Yargı PRO keeps downloaded cases (its "Avukat UYAP" folder or the one above it).
+    pub yargipro_dir: String,
     pub add_cover_page: bool,
     pub demo: bool,
 }

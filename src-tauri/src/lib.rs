@@ -4,6 +4,7 @@ mod preview;
 mod printing;
 mod settings;
 mod sys;
+mod yargidir;
 mod yargipro;
 
 pub fn run() {

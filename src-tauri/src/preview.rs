@@ -8,13 +8,21 @@ use std::path::Path;
 pub enum Preview {
     Pdf { bytes: Vec<u8> },
     Pages { pages: Vec<Vec<u8>> },
+    Text { text: String },
     Unsupported { reason: String },
 }
 
 pub fn read(path: &Path) -> Result<Preview, String> {
     match crate::archive::kind_of(path) {
         "pdf" => Ok(Preview::Pdf { bytes: std::fs::read(path).map_err(|e| e.to_string())? }),
-        "tiff" => tiff_pages(path).map(|pages| Preview::Pages { pages }),
+        "tiff" => {
+            // Yargı PRO's PDF copy of the TIFF, when we stored one next to it.
+            let pdf = path.with_extension("pdf");
+            if pdf.is_file() {
+                return Ok(Preview::Pdf { bytes: std::fs::read(pdf).map_err(|e| e.to_string())? });
+            }
+            tiff_pages(path).map(|pages| Preview::Pages { pages })
+        }
         "image" => {
             let img = image::open(path).map_err(|e| e.to_string())?;
             let mut out = Vec::new();
@@ -26,6 +34,11 @@ pub fn read(path: &Path) -> Result<Preview, String> {
             let pdf = path.with_extension("pdf");
             if pdf.is_file() {
                 return Ok(Preview::Pdf { bytes: std::fs::read(pdf).map_err(|e| e.to_string())? });
+            }
+            // Yargı PRO's text copy of the UDF.
+            let md = path.with_extension("md");
+            if md.is_file() {
+                return Ok(Preview::Text { text: std::fs::read_to_string(md).map_err(|e| e.to_string())? });
             }
             Ok(Preview::Unsupported {
                 reason: "UDF evrakları bu sürümde henüz önizlenemiyor. \"Varsayılan programda aç\" ile UYAP Doküman Editörü'nde açabilirsiniz.".into(),

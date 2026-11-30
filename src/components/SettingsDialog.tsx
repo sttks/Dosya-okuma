@@ -15,6 +15,11 @@ export function SettingsDialog({ settings, onClose, onSave, onImport }: { settin
     bridgeStatus().then(setStatus).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const pickYp = async () => {
+    const dir = await open({ directory: true, defaultPath: s.yargiproDir || undefined });
+    if (typeof dir === "string") setS({ ...s, yargiproDir: dir });
+  };
+
   const pick = async () => {
     const dir = await open({ directory: true, defaultPath: s.archiveDir || undefined });
     if (typeof dir === "string") setS({ ...s, archiveDir: dir });
@@ -51,10 +56,20 @@ export function SettingsDialog({ settings, onClose, onSave, onImport }: { settin
       </div>
       {s.isDownloader && (
         <div className="field">
+          <label htmlFor="ypdir">Yargı PRO'nun dosyaları indirdiği klasör</label>
+          <div className="inline">
+            <input id="ypdir" value={s.yargiproDir} onChange={(e) => setS({ ...s, yargiproDir: e.target.value })} placeholder="D:\...\YargiPRO" />
+            <button className="btn" type="button" onClick={pickYp} disabled={!inTauri}>Seç</button>
+          </div>
+          <p className="note">Seçilirse evraklar doğrudan bu klasörden okunur; UDF'lerin okunabilir kopyaları da alınır.</p>
+        </div>
+      )}
+      {s.isDownloader && (
+        <div className="field">
           <label>Yargı PRO durumu</label>
           <p className={`status ${status?.appOpen && status.loggedIn && status.fullAccess ? "ok" : "warn"}`}>{status ? status.detail : "Kontrol ediliyor…"}</p>
           <button className="btn" type="button" disabled={!inTauri || s.demo || !s.archiveDir} onClick={() => onImport(s)}>Yargı PRO'da indirilmiş dosyaları içe aktar</button>
-          <p className="note">UYAP'a bağlanmaz, yeni bir şey indirmez. Yargı PRO'nun bilgisayarda zaten tuttuğu evrakları arşive kopyalar. "Yalnız okuma" modunda da çalışır.</p>
+          <p className="note">UYAP'a bağlanmaz, yeni bir şey indirmez. Yargı PRO'nun bilgisayarda zaten tuttuğu evrakları arşive kopyalar.{s.yargiproDir ? " Klasör seçili olduğu için Yargı PRO'nun açık olması bile gerekmez." : " \"Yalnız okuma\" modunda da çalışır."}</p>
           <details>
             <summary>Gelişmiş</summary>
             <div className="field">

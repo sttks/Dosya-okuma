@@ -108,3 +108,4 @@ details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .steps li.now .s { animation: none; } }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 12px 18px; border-radius: 10px; font-weight: 500; z-index: 30; box-shadow: var(--shadow); }
+.paper.text { white-space: pre-wrap; font-size: 13.5px; }

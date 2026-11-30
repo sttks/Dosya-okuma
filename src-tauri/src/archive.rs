@@ -184,16 +184,26 @@ pub fn kind_of(path: &Path) -> &'static str {
 
 /// Copies one downloaded document into the archive and returns its index entry.
 /// Existing files are left alone, so re-running a sync never duplicates anything.
-pub fn place(dir: &Path, c: &IndexCase, id: &str, name: &str, date: &str, src: &Path) -> Result<IndexDoc, String> {
+/// `readable` is an optional companion (Yargı PRO's .pdf for a TIFF, .md text for a UDF); it is
+/// stored next to the document under the same name, where the preview looks for it.
+pub fn place(dir: &Path, c: &IndexCase, id: &str, name: &str, date: &str, src: &Path, readable: Option<&Path>) -> Result<IndexDoc, String> {
     let folder = safe_name(&format!("{} - {}", c.court, c.esas), 120);
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("bin").to_ascii_lowercase();
-    let short_id: String = id.chars().filter(|c| c.is_ascii_alphanumeric()).rev().take(6).collect::<Vec<_>>().into_iter().rev().collect();
+    let short_id: String = sha1_smol::Sha1::from(id).digest().to_string().chars().take(6).collect();
     let file = safe_name(&format!("{} {} [{}]", date, name, short_id), 150) + "." + &ext;
     let rel: PathBuf = [folder.as_str(), file.as_str()].iter().collect();
     let dst = dir.join(&rel);
     if !dst.exists() {
         std::fs::create_dir_all(dst.parent().unwrap()).map_err(|e| e.to_string())?;
         std::fs::copy(src, &dst).map_err(|e| format!("{} kopyalanamadı: {e}", src.display()))?;
+    }
+    if let Some(r) = readable.filter(|r| r.is_file() && r.extension() != src.extension()) {
+        if let Some(ext) = r.extension().and_then(|e| e.to_str()) {
+            let cdst = dst.with_extension(ext.to_ascii_lowercase());
+            if !cdst.exists() {
+                std::fs::copy(r, &cdst).map_err(|e| format!("{} kopyalanamadı: {e}", r.display()))?;
+            }
+        }
     }
     Ok(IndexDoc {
         id: id.to_string(),
@@ -225,8 +235,8 @@ mod tests {
         let seen = dir.join("seen.json");
         let _ = load_seen(&seen); // first run happens before the document arrives
         std::thread::sleep(std::time::Duration::from_secs(1));
-        let d1 = place(&dir, &c, "abc123", "Zapt", "2026-11-20", &src).unwrap();
-        let d2 = place(&dir, &c, "abc123", "Zapt", "2026-11-20", &src).unwrap();
+        let d1 = place(&dir, &c, "abc123", "Zapt", "2026-11-20", &src, None).unwrap();
+        let d2 = place(&dir, &c, "abc123", "Zapt", "2026-11-20", &src, None).unwrap();
         assert_eq!(d1.rel_path, d2.rel_path);
         c.docs.push(d1);
         save_index(&dir, &Index { version: 1, last_sync: Some(now()), cases: vec![c] }).unwrap();

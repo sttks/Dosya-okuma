@@ -2,7 +2,7 @@
 import { PDFDocument } from "pdf-lib";
 import type { CaseDoc, CaseFile } from "./types";
 import { readForPreview } from "./api";
-import { formatDate } from "./format";
+import { formatDate, plainText } from "./format";
 
 const A4 = { w: 595.28, h: 841.89 };
 
@@ -43,6 +43,39 @@ async function addImagePage(out: PDFDocument, png: Uint8Array) {
   page.drawImage(img, { x: (A4.w - img.width * s) / 2, y: (A4.h - img.height * s) / 2, width: img.width * s, height: img.height * s });
 }
 
+/** Lays text out on A4 canvases (Times-like font, 2.5 cm margins) and returns one PNG per page. */
+async function textPagesPng(text: string): Promise<Uint8Array[]> {
+  const scale = 2, margin = 70, size = 11.5, lh = 17;
+  const mk = () => {
+    const cv = document.createElement("canvas");
+    cv.width = A4.w * scale; cv.height = A4.h * scale;
+    const g = cv.getContext("2d")!;
+    g.scale(scale, scale);
+    g.fillStyle = "#fff"; g.fillRect(0, 0, A4.w, A4.h);
+    g.fillStyle = "#111"; g.font = `${size}px 'Times New Roman', serif`;
+    return { cv, g };
+  };
+  const pages: HTMLCanvasElement[] = [];
+  let { cv, g } = mk();
+  let y = margin;
+  const width = A4.w - margin * 2;
+  for (const para of plainText(text).split("\n")) {
+    const words = para.split(/\s+/);
+    let line = "";
+    const flush = () => {
+      if (y > A4.h - margin) { pages.push(cv); ({ cv, g } = mk()); y = margin; }
+      g.fillText(line, margin, y); y += lh; line = "";
+    };
+    for (const w of words) {
+      const t = line ? `${line} ${w}` : w;
+      if (g.measureText(t).width > width && line) { flush(); line = w; } else line = t;
+    }
+    flush();
+  }
+  pages.push(cv);
+  return Promise.all(pages.map((c) => new Promise<Uint8Array>((res) => c.toBlob(async (b) => res(new Uint8Array(await b!.arrayBuffer())), "image/png"))));
+}
+
 export interface BuildResult { pdf: Uint8Array; skipped: string[] }
 
 /** docs are printed oldest first, the way a physical file is kept. */
@@ -59,6 +92,8 @@ export async function buildPrintPdf(c: CaseFile, docs: CaseDoc[], withCover: boo
       pages.forEach((p) => out.addPage(p));
     } else if (r.kind === "pages") {
       for (const p of r.pages) await addImagePage(out, p);
+    } else if (r.kind === "text") {
+      for (const p of await textPagesPng(r.text)) await addImagePage(out, p);
     } else {
       skipped.push(d.name);
     }
