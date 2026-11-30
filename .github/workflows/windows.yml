@@ -20,6 +20,8 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - name: Arayüz testleri
+        run: npm test
       - name: Rust testleri
         run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Kurulum dosyasını derle
