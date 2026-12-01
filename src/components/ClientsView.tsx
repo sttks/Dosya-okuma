@@ -4,7 +4,7 @@ import type { Client, EditableField } from "../clients/types";
 import type { ScanState } from "../clients/useClients";
 import { editClient, matchesParties } from "../clients/scan";
 import { clientPath, openExternally } from "../api";
-import { kindLabel } from "../format";
+const kindLabel: Record<string, string> = { pdf: "PDF", tiff: "TIFF", image: "RESİM" };
 import { DocView } from "./DocView";
 
 interface Props {

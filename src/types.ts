@@ -12,6 +12,7 @@ export interface CaseDoc {
   path: string;          // absolute path inside the archive folder
   isNew: boolean;        // arrived since the user last opened this case
   printed: boolean;      // already sent to the printer once (for "sadece yeniler")
+  group?: string;        // Yargı PRO section folder, "02-Dilekceler"
 }
 
 export interface CaseFile {
@@ -42,6 +43,9 @@ export interface SyncResult {
   newDocs: number;
   casesWithNew: number;
   notLocal: number;
+  casesFound: number;
+  skippedDocs: number;
+  problems: string[];
 }
 
 export interface BridgeStatus {

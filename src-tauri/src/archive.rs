@@ -19,6 +19,9 @@ pub struct IndexDoc {
     pub kind: String,
     pub rel_path: String,
     pub added_at: i64,
+    /// Yargı PRO section folder ("02-Dilekceler"); empty when unknown.
+    #[serde(default)]
+    pub group: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -51,6 +54,7 @@ pub struct ViewDoc {
     path: String,
     is_new: bool,
     printed: bool,
+    group: String,
 }
 
 #[derive(Serialize)]
@@ -150,12 +154,13 @@ pub fn view(dir: &Path, seen_path: &Path) -> Result<Vec<ViewCase>, String> {
                         name: d.name,
                         date: d.date,
                         kind: d.kind,
+                        group: d.group,
                     })
                     .collect(),
                 case_ref: c.case_ref,
                 court: c.court,
                 esas: c.esas,
-                parties: c.parties,
+                parties: crate::yargidir::tidy_parties(&c.parties),
                 last_activity: last,
             }
         })
@@ -212,6 +217,7 @@ pub fn place(dir: &Path, c: &IndexCase, id: &str, name: &str, date: &str, src: &
         kind: kind_of(src).to_string(),
         rel_path: rel.to_string_lossy().into_owned(),
         added_at: now(),
+        group: String::new(),
     })
 }
 

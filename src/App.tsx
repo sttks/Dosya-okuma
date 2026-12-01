@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CaseFile, Settings } from "./types";
 import { loadCases, loadSettings, markSeen, saveSettings } from "./api";
+import { branch, courtType, esasKey, type SortMode } from "./format";
 import { CaseList } from "./components/CaseList";
 import { CaseDetail } from "./components/CaseDetail";
 import { SyncDialog } from "./components/SyncDialog";
@@ -24,6 +25,21 @@ export default function App() {
   const [cases, setCases] = useState<CaseFile[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [sort, setSortState] = useState<SortMode>(() => {
+    try {
+      return (localStorage.getItem("sirala") as SortMode) || "court";
+    } catch {
+      return "court";
+    }
+  });
+  const setSort = (m: SortMode) => {
+    setSortState(m);
+    try {
+      localStorage.setItem("sirala", m);
+    } catch {
+      /* not remembered, fine */
+    }
+  };
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,11 +104,22 @@ export default function App() {
 
   const visible = useMemo(() => {
     const q = query.toLocaleLowerCase("tr");
-    const hasNew = (c: CaseFile) => c.docs.some((d) => d.isNew);
+    const tr = (x: string, y: string) => x.localeCompare(y, "tr", { numeric: true });
+    const byEsas = (a: CaseFile, b: CaseFile) => {
+      const [ay, an] = esasKey(a.esas);
+      const [by, bn] = esasKey(b.esas);
+      return by - ay || bn - an;
+    };
+    const order: Record<SortMode, (a: CaseFile, b: CaseFile) => number> = {
+      date: (a, b) => b.lastActivity.localeCompare(a.lastActivity) || byEsas(a, b),
+      esas: byEsas,
+      court: (a, b) => tr(courtType(a.court), courtType(b.court)) || tr(a.court, b.court) || byEsas(a, b),
+      branch: (a, b) => tr(branch(a.court), branch(b.court)) || tr(courtType(a.court), courtType(b.court)) || tr(a.court, b.court) || byEsas(a, b),
+    };
     return cases
       .filter((c) => !q || `${c.court} ${c.esas} ${c.parties}`.toLocaleLowerCase("tr").includes(q))
-      .sort((a, b) => Number(hasNew(b)) - Number(hasNew(a)) || b.lastActivity.localeCompare(a.lastActivity));
-  }, [cases, query]);
+      .sort(order[sort]);
+  }, [cases, query, sort]);
 
   const current = cases.find((c) => c.ref === selected) ?? null;
 
@@ -138,7 +165,7 @@ export default function App() {
           <>
             {error && <div className="banner error">Arşiv okunamadı: {error}</div>}
             <main className="panes">
-              <CaseList cases={visible} selected={selected} onSelect={select} />
+              <CaseList cases={visible} selected={selected} onSelect={select} sort={sort} onSort={setSort} />
               <CaseDetail
                 key={current?.ref ?? "none"}
                 c={current}
@@ -171,7 +198,7 @@ export default function App() {
           demo={settings.demo}
           localOnly={overlay.localOnly}
           onClose={() => setOverlay(null)}
-          onDone={(msg) => { setOverlay(null); setToast(msg); reload(settings); }}
+          onDone={(msg) => { setOverlay(null); if (msg) setToast(msg); reload(settings); }}
         />
       )}
       {overlay?.t === "print" && current && (
