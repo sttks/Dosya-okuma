@@ -25,6 +25,8 @@ pub struct Evrak {
     pub tur: String,
     pub is_ek_evrak: bool,
     pub md_path: String,
+    /// Yargı PRO's section folder, e.g. "02-Dilekceler" (from `_kaynak/<section>/file`).
+    pub category: String,
 }
 
 pub struct FoundCase {
@@ -59,6 +61,7 @@ pub fn parse_project(bytes: &[u8]) -> Result<Project, String> {
                     tur: text(e, "tur"),
                     is_ek_evrak: e.get("isEkEvrak").and_then(Value::as_bool).unwrap_or(false),
                     md_path: text(e, "mdPath"),
+                    category: category_of(&text(e, "path"), &text(e, "category")),
                 })
                 .collect()
         })
@@ -112,25 +115,87 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<FoundCase>, bad: &mut Vec<String
     }
 }
 
-/// Lines under "## Taraflar" in dosya-bilgileri.md, unless Yargı PRO noted that UYAP gave none.
+/// Section folder of a document: the folder right under `_kaynak/`, else Yargı PRO's own field.
+fn category_of(path: &str, field: &str) -> String {
+    let parts: Vec<&str> = path.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    if parts.len() >= 3 && parts[0] == "_kaynak" {
+        return parts[1].to_string();
+    }
+    field.to_string()
+}
+
+/// Parties from the "## Taraflar" section of dosya-bilgileri.md, as "Davacı: A · Davalı: B, C".
+/// Yargı PRO writes them either as a Markdown table (Rol | Ad | Tip | Vekil) or as a list.
 fn read_parties(p: &Path) -> String {
     let Ok(s) = std::fs::read_to_string(p) else { return String::new() };
     let mut inside = false;
-    let mut names = vec![];
+    let mut rows = vec![];
     for line in s.lines() {
         let t = line.trim();
         if t.starts_with("## ") {
             inside = t.eq_ignore_ascii_case("## Taraflar");
             continue;
         }
-        if inside && !t.is_empty() && !t.starts_with('>') && !t.starts_with('|') || (inside && t.starts_with('|') && !t.contains("---")) {
+        if inside && !t.is_empty() && !t.starts_with('>') {
+            rows.push(t.to_string());
+        }
+    }
+    tidy_rows(rows.iter().map(String::as_str))
+}
+
+/// Cleans a parties line saved by an earlier version (raw table rows joined with " · ").
+pub fn tidy_parties(s: &str) -> String {
+    if !s.contains('|') {
+        return s.to_string();
+    }
+    tidy_rows(s.split(" · "))
+}
+
+fn tidy_rows<'a>(rows: impl Iterator<Item = &'a str>) -> String {
+    // Keeps the order roles first appear in; names with the same role are joined.
+    let mut groups: Vec<(String, Vec<String>)> = vec![];
+    let mut add = |role: &str, name: &str| {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        match groups.iter_mut().find(|g| g.0 == role) {
+            Some(g) => {
+                if !g.1.contains(&name) {
+                    g.1.push(name)
+                }
+            }
+            None => groups.push((role.to_string(), vec![name])),
+        }
+    };
+    for row in rows {
+        let t = row.trim();
+        if t.starts_with('|') || t.matches('|').count() >= 2 {
+            let cells: Vec<&str> = t.split('|').map(str::trim).filter(|c| !c.is_empty()).collect();
+            if cells.is_empty() || cells.iter().all(|c| c.chars().all(|ch| ch == '-' || ch == ':')) {
+                continue;
+            }
+            let first = cells[0].to_lowercase();
+            if first == "rol" || first == "ad" || first == "taraf" {
+                continue; // header row
+            }
+            match cells.len() {
+                1 => add("", cells[0]),
+                _ => add(cells[0], cells[1]),
+            }
+        } else {
             let clean = t.trim_start_matches(['-', '*', ' ']).replace("**", "");
-            if !clean.is_empty() && names.len() < 4 {
-                names.push(clean);
+            match clean.split_once(':') {
+                Some((r, n)) if r.chars().count() <= 25 => add(r.trim(), n),
+                _ => add("", &clean),
             }
         }
     }
-    names.join(" · ")
+    groups
+        .into_iter()
+        .map(|(r, n)| if r.is_empty() { n.join(", ") } else { format!("{r}: {}", n.join(", ")) })
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// "22/10/2026" → "2026-10-22"
@@ -176,6 +241,17 @@ mod tests {
         assert_eq!(p.evraklar[0].evrak_id, "5");
         assert_eq!(p.evraklar[0].md_path, "");
         assert!(parse_project(b"{}").is_err());
+    }
+
+    #[test]
+    fn parties_table_is_tidied() {
+        let old = "| Rol | Ad | Tip | Vekil | · | Davacı | FİKRİ AY | Kişi | ÖZLEM KAHRAMAN ÖNDE | · | Davalı | ALBELLO MOBİLYA | Kurum | SEFA SEÇKİN, MUHAMMET SEFA TOKTAŞ |";
+        assert_eq!(tidy_parties(old), "Davacı: FİKRİ AY · Davalı: ALBELLO MOBİLYA");
+        let rows = ["| Rol | Ad | Tip | Vekil |", "|---|---|---|---|", "| Davalı | A | Kişi | |", "| Davalı | B | Kurum | X |", "| Davacı | C | Kişi | |"];
+        assert_eq!(tidy_rows(rows.into_iter()), "Davalı: A, B · Davacı: C");
+        assert_eq!(tidy_parties("Davacı: A · Davalı: B"), "Davacı: A · Davalı: B");
+        assert_eq!(category_of("_kaynak/02-Dilekceler/x.udf", ""), "02-Dilekceler");
+        assert_eq!(category_of("x.udf", "08-Ekler-Diger"), "08-Ekler-Diger");
     }
 
     #[test]

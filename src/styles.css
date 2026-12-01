@@ -59,13 +59,14 @@ button { font: inherit; color: inherit; }
 .meta { font-size: 13px; color: var(--muted); }
 .mono { font-family: var(--f-mono); }
 .docs { display: grid; gap: 2px; max-height: 32vh; overflow: auto; }
-.doc { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 8px; border: 0; background: none; text-align: left; cursor: pointer; }
+.doc { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 8px; border: 0; background: none; text-align: left; cursor: pointer; }
 .doc:hover { background: var(--surface-2); }
 .doc.cur { background: var(--accent-soft); }
-.ftype { font: 500 11px var(--f-mono); text-align: center; padding: 3px 0; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); }
+.dgroup { position: sticky; top: 0; z-index: 1; background: var(--bg, var(--surface)); padding: 10px 10px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.dgroup:first-child { padding-top: 2px; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--new); margin-right: 8px; vertical-align: middle; }
 .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc.isnew .name { font-weight: 600; }
-.doc.isnew .ftype { border-color: var(--new); color: var(--new); }
 
 .preview { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; overflow: hidden; }
 .pvbar, .rbar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }

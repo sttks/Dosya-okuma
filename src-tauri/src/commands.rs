@@ -337,6 +337,9 @@ fn import_folder(root: &Path, dir: &Path, idx: &mut Index) -> Result<SyncResult,
         return Err(msg);
     }
     let cases_found = found.len();
+    // The very first import brings in years of documents; none of them is "new" to the user.
+    let first_import = idx.cases.iter().all(|c| c.docs.is_empty());
+    let mut touched = false;
     let (mut new_docs, mut cases_with_new, mut skipped_docs) = (0usize, 0usize, 0usize);
     for fc in found {
         let p = &fc.project;
@@ -361,7 +364,12 @@ fn import_folder(root: &Path, dir: &Path, idx: &mut Index) -> Result<SyncResult,
             }
             // Ids must be unique across cases too (printed.json is shared by all cases).
             let id = format!("{}/{}", p.dosya_id, key);
-            if idx.cases[pos].docs.iter().any(|d| d.id == id) {
+            if let Some(d) = idx.cases[pos].docs.iter_mut().find(|d| d.id == id) {
+                // Fill in the section for documents imported by an earlier version.
+                if d.group.is_empty() && !ev.category.is_empty() {
+                    d.group = ev.category.clone();
+                    touched = true;
+                }
                 continue;
             }
             if ev.path.is_empty() {
@@ -376,7 +384,13 @@ fn import_folder(root: &Path, dir: &Path, idx: &mut Index) -> Result<SyncResult,
             let name = if ev.is_ek_evrak { format!("Ek: {}", ev.tur) } else { ev.tur.clone() };
             // One unreadable document must not stop the whole import.
             match archive::place(dir, &idx.cases[pos], &id, &name, &crate::yargidir::iso(&ev.tarih), &src, readable.as_deref()) {
-                Ok(entry) => idx.cases[pos].docs.push(entry),
+                Ok(mut entry) => {
+                    entry.group = ev.category.clone();
+                    if first_import {
+                        entry.added_at = 0;
+                    }
+                    idx.cases[pos].docs.push(entry)
+                }
                 Err(e) => {
                     skipped_docs += 1;
                     if problems.len() < 20 {
@@ -391,6 +405,10 @@ fn import_folder(root: &Path, dir: &Path, idx: &mut Index) -> Result<SyncResult,
             cases_with_new += 1;
             archive::save_index(dir, idx)?;
         }
+    }
+    // Saves the filled-in sections and tidied party names even when nothing new arrived.
+    if touched || new_docs == 0 {
+        archive::save_index(dir, idx)?;
     }
     Ok(SyncResult { new_docs, cases_with_new, not_local: 0, cases_found, skipped_docs, problems })
 }
