@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { CaseFile, Settings } from "../types";
 import { markPrinted, printPdf } from "../api";
 import { buildPrintPdf } from "../print";
-import { formatDate } from "../format";
+import { formatDate, withAttachments } from "../format";
 import { Modal } from "./Modal";
 
 export function PrintDialog({ c, settings, onClose, onDone }: { c: CaseFile; settings: Settings; onClose: () => void; onDone: (msg: string) => void }) {
@@ -11,7 +11,8 @@ export function PrintDialog({ c, settings, onClose, onDone }: { c: CaseFile; set
   const [cover, setCover] = useState(settings.addCoverPage);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const docs = (onlyNew ? unprinted : c.docs).slice().sort((a, b) => a.date.localeCompare(b.date));
+  // Chronological, each attachment right after its main document (as in a physical file).
+  const docs = withAttachments(onlyNew ? unprinted : c.docs, (a, b) => a.date.localeCompare(b.date)).map((r) => r.doc);
 
   const go = async () => {
     if (settings.demo) { onDone("Örnek: yazıcıya gönderildi (gerçek baskı yapılmadı)"); return; }

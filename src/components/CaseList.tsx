@@ -8,6 +8,19 @@ interface Props {
   onSelect: (ref: string) => void;
   sort: SortMode;
   onSort: (m: SortMode) => void;
+  all: CaseFile[];
+  filter: string;
+  onFilter: (f: string) => void;
+}
+
+/** Filter choices with case counts, built from the cases actually in the archive. */
+function filterOptions(all: CaseFile[]) {
+  const count = (key: (c: CaseFile) => string) => {
+    const m = new Map<string, number>();
+    for (const c of all) m.set(key(c), (m.get(key(c)) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "tr"));
+  };
+  return { branches: count((c) => branch(c.court)), types: count((c) => courtType(c.court)) };
 }
 
 /** Heading shown above each run of cases, or null for a flat list. */
@@ -18,10 +31,20 @@ function groupOf(c: CaseFile, sort: SortMode): string | null {
   return null;
 }
 
-export function CaseList({ cases, selected, onSelect, sort, onSort }: Props) {
+export function CaseList({ cases, all, selected, onSelect, sort, onSort, filter, onFilter }: Props) {
+  const opts = filterOptions(all);
   return (
     <nav className="list" aria-label="Dosyalar">
       <div className="sortbar">
+        <select id="filtre" aria-label="Göster" value={filter} onChange={(e) => onFilter(e.target.value)} className={filter ? "on" : ""}>
+          <option value="">Tüm dosyalar ({all.length})</option>
+          <optgroup label="Yargı türü">
+            {opts.branches.map(([b, n]) => <option key={b} value={`b:${b}`}>{b} ({n})</option>)}
+          </optgroup>
+          <optgroup label="Mahkeme türü">
+            {opts.types.map(([t, n]) => <option key={t} value={`t:${t}`}>{t} ({n})</option>)}
+          </optgroup>
+        </select>
         <label htmlFor="sirala">Sırala</label>
         <select id="sirala" value={sort} onChange={(e) => onSort(e.target.value as SortMode)}>
           {(Object.keys(SORT_LABELS) as SortMode[]).map((m) => (
@@ -30,7 +53,11 @@ export function CaseList({ cases, selected, onSelect, sort, onSort }: Props) {
         </select>
         <span className="count">{cases.length} dosya</span>
       </div>
-      {!cases.length && <p className="empty">Dosya bulunamadı.</p>}
+      {!cases.length && (
+        <p className="empty">
+          Dosya bulunamadı.{filter && <> <button type="button" className="linkbtn" onClick={() => onFilter("")}>Tüm dosyaları göster</button></>}
+        </p>
+      )}
       {cases.map((c, i) => {
         const n = c.docs.filter((d) => d.isNew).length;
         const group = groupOf(c, sort);

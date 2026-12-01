@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CaseFile, Settings } from "./types";
 import { loadCases, loadSettings, markSeen, saveSettings } from "./api";
-import { branch, courtType, esasKey, type SortMode } from "./format";
+import { branch, courtType, esasKey, matchesFilter, type SortMode } from "./format";
 import { CaseList } from "./components/CaseList";
 import { CaseDetail } from "./components/CaseDetail";
 import { SyncDialog } from "./components/SyncDialog";
@@ -32,6 +32,21 @@ export default function App() {
       return "court";
     }
   });
+  const [filter, setFilterState] = useState<string>(() => {
+    try {
+      return localStorage.getItem("filtre") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const setFilter = (f: string) => {
+    setFilterState(f);
+    try {
+      localStorage.setItem("filtre", f);
+    } catch {
+      /* not remembered, fine */
+    }
+  };
   const setSort = (m: SortMode) => {
     setSortState(m);
     try {
@@ -117,9 +132,10 @@ export default function App() {
       branch: (a, b) => tr(branch(a.court), branch(b.court)) || tr(courtType(a.court), courtType(b.court)) || tr(a.court, b.court) || byEsas(a, b),
     };
     return cases
+      .filter((c) => matchesFilter(c.court, filter))
       .filter((c) => !q || `${c.court} ${c.esas} ${c.parties}`.toLocaleLowerCase("tr").includes(q))
       .sort(order[sort]);
-  }, [cases, query, sort]);
+  }, [cases, query, sort, filter]);
 
   const current = cases.find((c) => c.ref === selected) ?? null;
 
@@ -165,7 +181,7 @@ export default function App() {
           <>
             {error && <div className="banner error">Arşiv okunamadı: {error}</div>}
             <main className="panes">
-              <CaseList cases={visible} selected={selected} onSelect={select} sort={sort} onSort={setSort} />
+              <CaseList cases={visible} all={cases} selected={selected} onSelect={select} sort={sort} onSort={setSort} filter={filter} onFilter={setFilter} />
               <CaseDetail
                 key={current?.ref ?? "none"}
                 c={current}

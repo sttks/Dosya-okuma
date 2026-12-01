@@ -38,10 +38,11 @@ export function groupLabel(g: string | undefined): string {
 
 /** "İnegöl 1. İş Mahkemesi" → "İş Mahkemeleri"; "Bursa Bölge Adliye Mahkemesi 3. Hukuk Dairesi" → "Bölge Adliye Mahkemeleri". */
 export function courtType(court: string): string {
-  if (/bölge adliye/i.test(court)) return "Bölge Adliye Mahkemeleri";
-  if (/bölge idare/i.test(court)) return "Bölge İdare Mahkemeleri";
-  if (/yargıtay/i.test(court)) return "Yargıtay";
-  if (/danıştay/i.test(court)) return "Danıştay";
+  const s = court.toLocaleLowerCase("tr");
+  if (s.includes("bölge adliye")) return "Bölge Adliye Mahkemeleri";
+  if (s.includes("bölge idare")) return "Bölge İdare Mahkemeleri";
+  if (s.includes("yargıtay")) return "Yargıtay";
+  if (s.includes("danıştay")) return "Danıştay";
   const m = court.match(/\d+\.\s*(.+)$/);
   let t = (m ? m[1] : court.split(" ").slice(1).join(" ") || court).trim();
   t = t.replace(/Mahkemesi$/, "Mahkemeleri").replace(/Dairesi$/, "Daireleri");
@@ -56,9 +57,10 @@ export function esasKey(esas: string): [number, number] {
 
 /** Hukuk / Ceza / İdari, guessed from the court's name. */
 export function branch(court: string): string {
-  if (/ceza|infaz/i.test(court)) return "Ceza";
-  if (/idare|vergi|danıştay/i.test(court)) return "İdari";
-  if (/icra dairesi/i.test(court)) return "İcra";
+  const s = court.toLocaleLowerCase("tr"); // "İdare" → "idare"; a plain /i regex misses the dotted İ
+  if (/ceza|infaz/.test(s)) return "Ceza";
+  if (/idare|vergi|danıştay/.test(s)) return "İdari";
+  if (/icra dairesi/.test(s)) return "İcra";
   return "Hukuk";
 }
 
@@ -69,3 +71,45 @@ export const SORT_LABELS: Record<SortMode, string> = {
   court: "Mahkemeye göre",
   branch: "Hukuk / Ceza / İdari",
 };
+
+/** For an attachment ("<dosya>/ek:<evrakId>:<n>") its parent's id and number; null for main documents. */
+export function attachmentOf(id: string): { parent: string; n: number } | null {
+  const m = id.match(/^(.*)\/ek:([^:]+):(\d+)$/);
+  return m ? { parent: `${m[1]}/ana:${m[2]}`, n: Number(m[3]) } : null;
+}
+
+/**
+ * Orders documents with `cmp`, then moves every attachment directly under its main document
+ * (Ek 1, Ek 2, ...). Attachments whose main document is missing stay where `cmp` put them.
+ */
+export function withAttachments<T extends { id: string }>(docs: T[], cmp: (a: T, b: T) => number): { doc: T; ek: number | null }[] {
+  const ids = new Set(docs.map((d) => d.id));
+  const kids = new Map<string, { doc: T; n: number }[]>();
+  const top: T[] = [];
+  for (const d of docs) {
+    const a = attachmentOf(d.id);
+    if (a && ids.has(a.parent)) {
+      if (!kids.has(a.parent)) kids.set(a.parent, []);
+      kids.get(a.parent)!.push({ doc: d, n: a.n });
+    } else top.push(d);
+  }
+  const out: { doc: T; ek: number | null }[] = [];
+  for (const d of [...top].sort(cmp)) {
+    out.push({ doc: d, ek: attachmentOf(d.id)?.n ?? null });
+    for (const k of (kids.get(d.id) ?? []).sort((x, y) => x.n - y.n)) out.push({ doc: k.doc, ek: k.n });
+  }
+  return out;
+}
+
+/** "Ek: Dilekçe" → "Dilekçe" (the "Ek" marker is shown separately). */
+export function stripEk(name: string): string {
+  return name.replace(/^Ek:\s*/i, "");
+}
+
+export type CaseFilter = string; // "" = all, "b:Hukuk" = branch, "t:İş Mahkemeleri" = court type
+export function matchesFilter(court: string, f: CaseFilter): boolean {
+  if (!f) return true;
+  if (f.startsWith("b:")) return branch(court) === f.slice(2);
+  if (f.startsWith("t:")) return courtType(court) === f.slice(2);
+  return true;
+}
