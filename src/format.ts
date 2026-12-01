@@ -53,3 +53,19 @@ export function esasKey(esas: string): [number, number] {
   const m = esas.match(/(\d{4})\s*\/\s*(\d+)/);
   return m ? [Number(m[1]), Number(m[2])] : [0, 0];
 }
+
+/** Hukuk / Ceza / İdari, guessed from the court's name. */
+export function branch(court: string): string {
+  if (/ceza|infaz/i.test(court)) return "Ceza";
+  if (/idare|vergi|danıştay/i.test(court)) return "İdari";
+  if (/icra dairesi/i.test(court)) return "İcra";
+  return "Hukuk";
+}
+
+export type SortMode = "date" | "esas" | "court" | "branch";
+export const SORT_LABELS: Record<SortMode, string> = {
+  date: "Son evraka göre",
+  esas: "Esas numarasına göre",
+  court: "Mahkemeye göre",
+  branch: "Hukuk / Ceza / İdari",
+};
