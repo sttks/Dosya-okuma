@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CaseFile, Settings } from "./types";
 import { loadCases, loadSettings, markSeen, saveSettings } from "./api";
+import { courtType, esasKey } from "./format";
 import { CaseList } from "./components/CaseList";
 import { CaseDetail } from "./components/CaseDetail";
 import { SyncDialog } from "./components/SyncDialog";
@@ -42,10 +43,15 @@ export default function App() {
 
   const visible = useMemo(() => {
     const q = query.toLocaleLowerCase("tr");
-    const hasNew = (c: CaseFile) => c.docs.some((d) => d.isNew);
+    // Grouped by court type (İş, İcra Hukuk, Bölge Adliye...), then by court, newest esas first.
+    const tr = (x: string, y: string) => x.localeCompare(y, "tr", { numeric: true });
     return cases
       .filter((c) => !q || `${c.court} ${c.esas} ${c.parties}`.toLocaleLowerCase("tr").includes(q))
-      .sort((a, b) => Number(hasNew(b)) - Number(hasNew(a)) || b.lastActivity.localeCompare(a.lastActivity));
+      .sort((a, b) => {
+        const [ay, an] = esasKey(a.esas);
+        const [by, bn] = esasKey(b.esas);
+        return tr(courtType(a.court), courtType(b.court)) || tr(a.court, b.court) || by - ay || bn - an;
+      });
   }, [cases, query]);
 
   const current = cases.find((c) => c.ref === selected) ?? null;

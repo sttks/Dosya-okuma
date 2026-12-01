@@ -35,3 +35,21 @@ export function groupLabel(g: string | undefined): string {
   const key = g.replace(/^\d+[-_ ]*/, "").toLocaleLowerCase("tr");
   return GROUPS[key] ?? key.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toLocaleUpperCase("tr"));
 }
+
+/** "İnegöl 1. İş Mahkemesi" → "İş Mahkemeleri"; "Bursa Bölge Adliye Mahkemesi 3. Hukuk Dairesi" → "Bölge Adliye Mahkemeleri". */
+export function courtType(court: string): string {
+  if (/bölge adliye/i.test(court)) return "Bölge Adliye Mahkemeleri";
+  if (/bölge idare/i.test(court)) return "Bölge İdare Mahkemeleri";
+  if (/yargıtay/i.test(court)) return "Yargıtay";
+  if (/danıştay/i.test(court)) return "Danıştay";
+  const m = court.match(/\d+\.\s*(.+)$/);
+  let t = (m ? m[1] : court.split(" ").slice(1).join(" ") || court).trim();
+  t = t.replace(/Mahkemesi$/, "Mahkemeleri").replace(/Dairesi$/, "Daireleri");
+  return t;
+}
+
+/** "2026/1760 E." → [2026, 1760] for sorting. */
+export function esasKey(esas: string): [number, number] {
+  const m = esas.match(/(\d{4})\s*\/\s*(\d+)/);
+  return m ? [Number(m[1]), Number(m[2])] : [0, 0];
+}
