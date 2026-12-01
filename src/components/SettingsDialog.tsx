@@ -15,6 +15,14 @@ export function SettingsDialog({ settings, onClose, onSave, onImport }: { settin
     bridgeStatus().then(setStatus).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [importHint, setImportHint] = useState<string | null>(null);
+  const importNow = () => {
+    if (!s.archiveDir.trim()) { setImportHint("Önce yukarıdan arşiv klasörünü seçin."); return; }
+    if (!s.yargiproDir.trim()) { setImportHint("Önce Yargı PRO klasörünü seçin."); return; }
+    // Importing real files means leaving demo mode.
+    onImport({ ...s, demo: false });
+  };
+
   const pickYp = async () => {
     const dir = await open({ directory: true, defaultPath: s.yargiproDir || undefined });
     if (typeof dir === "string") setS({ ...s, yargiproDir: dir });
@@ -54,22 +62,20 @@ export function SettingsDialog({ settings, onClose, onSave, onImport }: { settin
         <label htmlFor="cv"><input type="checkbox" id="cv" checked={s.addCoverPage} onChange={(e) => setS({ ...s, addCoverPage: e.target.checked })} /> Yazdırırken kapak sayfasını varsayılan olarak ekle</label>
         <label htmlFor="dm"><input type="checkbox" id="dm" checked={s.demo} onChange={(e) => setS({ ...s, demo: e.target.checked })} /> Örnek verilerle çalış (deneme için)</label>
       </div>
-      {s.isDownloader && (
-        <div className="field">
-          <label htmlFor="ypdir">Yargı PRO'nun dosyaları indirdiği klasör</label>
-          <div className="inline">
-            <input id="ypdir" value={s.yargiproDir} onChange={(e) => setS({ ...s, yargiproDir: e.target.value })} placeholder="D:\...\YargiPRO" />
-            <button className="btn" type="button" onClick={pickYp} disabled={!inTauri}>Seç</button>
-          </div>
-          <p className="note">Seçilirse evraklar doğrudan bu klasörden okunur; UDF'lerin okunabilir kopyaları da alınır.</p>
+      <div className="field">
+        <label htmlFor="ypdir">Yargı PRO'nun dosyaları indirdiği klasör</label>
+        <div className="inline">
+          <input id="ypdir" value={s.yargiproDir} onChange={(e) => setS({ ...s, yargiproDir: e.target.value })} placeholder="D:\...\YargiPRO" />
+          <button className="btn" type="button" onClick={pickYp} disabled={!inTauri}>Seç</button>
         </div>
-      )}
+        <button className="btn primary" type="button" disabled={!inTauri} onClick={importNow}>Bu klasördeki dosyaları içe aktar</button>
+        {importHint && <p className="note error">{importHint}</p>}
+        <p className="note">UYAP'a bağlanmaz, yeni bir şey indirmez; Yargı PRO'nun açık olması da gerekmez. Klasördeki dava klasörlerini okuyup evrakları arşive kopyalar.</p>
+      </div>
       {s.isDownloader && (
         <div className="field">
           <label>Yargı PRO durumu</label>
           <p className={`status ${status?.appOpen && status.loggedIn && status.fullAccess ? "ok" : "warn"}`}>{status ? status.detail : "Kontrol ediliyor…"}</p>
-          <button className="btn" type="button" disabled={!inTauri || s.demo || !s.archiveDir} onClick={() => onImport(s)}>Yargı PRO'da indirilmiş dosyaları içe aktar</button>
-          <p className="note">UYAP'a bağlanmaz, yeni bir şey indirmez. Yargı PRO'nun bilgisayarda zaten tuttuğu evrakları arşive kopyalar.{s.yargiproDir ? " Klasör seçili olduğu için Yargı PRO'nun açık olması bile gerekmez." : " \"Yalnız okuma\" modunda da çalışır."}</p>
           <details>
             <summary>Gelişmiş</summary>
             <div className="field">

@@ -4,11 +4,10 @@
 //!   { dosyaId, mahkeme, esasNo, evraklar: [{ evrakId, path, tarih "22/10/2026", tur, isEkEvrak, mdPath }] }
 //! `path` is the original (under `_kaynak/`); `mdPath` is Yargı PRO's readable copy:
 //! a .pdf for TIFFs, a .md text for UDFs and other documents.
-use serde::Deserialize;
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
+#[derive(Default)]
 pub struct Project {
     pub dosya_id: String,
     pub mahkeme: String,
@@ -16,8 +15,7 @@ pub struct Project {
     pub evraklar: Vec<Evrak>,
 }
 
-#[derive(Deserialize, Default, Clone)]
-#[serde(rename_all = "camelCase", default)]
+#[derive(Default, Clone)]
 pub struct Evrak {
     pub evrak_id: String,
     /// Unique per document; attachments share their parent's evrakId but not this.
@@ -35,22 +33,63 @@ pub struct FoundCase {
     pub parties: String,
 }
 
-/// Finds case folders up to 7 levels deep. Folders named `_kaynak`, `_ilgili` and
-/// dot-folders are not entered: they belong to the case above them.
-pub fn find_cases(root: &Path) -> Vec<FoundCase> {
-    let mut out = vec![];
-    walk(root, 0, &mut out);
-    out
+/// A string field that may also arrive as a number, null or be missing.
+fn text(v: &Value, key: &str) -> String {
+    match v.get(key) {
+        Some(Value::String(s)) => s.trim().to_string(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    }
 }
 
-fn walk(dir: &Path, depth: usize, out: &mut Vec<FoundCase>) {
+/// Parses uyap-project.json leniently: unknown fields, nulls, numbers-as-ids and a BOM are all fine.
+pub fn parse_project(bytes: &[u8]) -> Result<Project, String> {
+    let b = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let v: Value = serde_json::from_slice(b).map_err(|e| format!("JSON okunamadı: {e}"))?;
+    let evraklar = v
+        .get("evraklar")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .map(|e| Evrak {
+                    evrak_id: text(e, "evrakId"),
+                    stable_key: text(e, "stableKey"),
+                    path: text(e, "path"),
+                    tarih: text(e, "tarih"),
+                    tur: text(e, "tur"),
+                    is_ek_evrak: e.get("isEkEvrak").and_then(Value::as_bool).unwrap_or(false),
+                    md_path: text(e, "mdPath"),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let p = Project { dosya_id: text(&v, "dosyaId"), mahkeme: text(&v, "mahkeme"), esas_no: text(&v, "esasNo"), evraklar };
+    if p.dosya_id.is_empty() {
+        return Err("dosyaId alanı boş".into());
+    }
+    Ok(p)
+}
+
+/// Finds case folders up to 7 levels deep. Folders named `_kaynak`, `_ilgili` and
+/// dot-folders are not entered: they belong to the case above them.
+/// Returns the cases plus one line per case folder that could not be read.
+pub fn find_cases(root: &Path) -> (Vec<FoundCase>, Vec<String>) {
+    let mut out = vec![];
+    let mut bad = vec![];
+    walk(root, 0, &mut out, &mut bad);
+    (out, bad)
+}
+
+fn walk(dir: &Path, depth: usize, out: &mut Vec<FoundCase>, bad: &mut Vec<String>) {
     let pj = dir.join("uyap-project.json");
     if pj.is_file() {
-        if let Some(project) = std::fs::read(&pj).ok().and_then(|b| serde_json::from_slice::<Project>(&b).ok()) {
-            if !project.dosya_id.is_empty() {
+        let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        match std::fs::read(&pj).map_err(|e| e.to_string()).and_then(|b| parse_project(&b)) {
+            Ok(project) => {
                 let parties = read_parties(&dir.join("dosya-bilgileri.md"));
                 out.push(FoundCase { dir: dir.to_path_buf(), project, parties });
             }
+            Err(e) => bad.push(format!("{name}: {e}")),
         }
         return;
     }
@@ -69,7 +108,7 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<FoundCase>) {
         .collect();
     subs.sort();
     for s in subs {
-        walk(&s, depth + 1, out);
+        walk(&s, depth + 1, out, bad);
     }
 }
 
@@ -121,12 +160,22 @@ mod tests {
         )
         .unwrap();
         std::fs::write(case.join("dosya-bilgileri.md"), "# Dosya Bilgileri\n\n## Taraflar\n\n- Davacı: A\n- Davalı: B\n\n## Diğer\nx\n").unwrap();
-        let found = find_cases(&root);
+        let (found, bad) = find_cases(&root);
+        assert!(bad.is_empty());
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].project.esas_no, "2025/322");
         assert_eq!(found[0].parties, "Davacı: A · Davalı: B");
         assert_eq!(iso(&found[0].project.evraklar[0].tarih), "2026-10-22");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn lenient_parse() {
+        let p = parse_project("\u{feff}{\"dosyaId\":123,\"mahkeme\":null,\"evraklar\":[{\"evrakId\":5,\"mdPath\":null,\"isEkEvrak\":null}]}".as_bytes()).unwrap();
+        assert_eq!(p.dosya_id, "123");
+        assert_eq!(p.evraklar[0].evrak_id, "5");
+        assert_eq!(p.evraklar[0].md_path, "");
+        assert!(parse_project(b"{}").is_err());
     }
 
     #[test]

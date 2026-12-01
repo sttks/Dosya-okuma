@@ -41,6 +41,9 @@ export interface SyncResult {
   newDocs: number;
   casesWithNew: number;
   notLocal: number;
+  casesFound: number;
+  skippedDocs: number;
+  problems: string[];
 }
 
 export interface BridgeStatus {

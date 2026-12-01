@@ -106,12 +106,17 @@ pub struct SyncResult {
     cases_with_new: usize,
     /// Cases Yargı PRO has not downloaded to this computer yet (skipped).
     not_local: usize,
+    /// Folder import only: case folders found, documents that could not be copied, and why.
+    cases_found: usize,
+    skipped_docs: usize,
+    problems: Vec<String>,
 }
 
 #[tauri::command]
 pub async fn sync_from_uyap(app: AppHandle, local_only: Option<bool>) -> Result<SyncResult, String> {
     let s = settings::load(&app).unwrap_or_default();
-    if !s.is_downloader {
+    let folder_import = local_only.unwrap_or(false) && !s.yargipro_dir.trim().is_empty();
+    if !s.is_downloader && !folder_import {
         return Err("Bu bilgisayar indirme için ayarlanmamış.".into());
     }
     let dir = archive_dir(&app)?;
@@ -290,7 +295,7 @@ fn sync(app: &AppHandle, s: &Settings, dir: &Path, local_only: bool) -> Result<S
     }
     archive::save_index(dir, &idx)?;
     step(4);
-    Ok(SyncResult { new_docs, cases_with_new, not_local })
+    Ok(SyncResult { new_docs, cases_with_new, not_local, cases_found: 0, skipped_docs: 0, problems: vec![] })
 }
 
 /// Asks Yargı PRO to bring cases with movements since the last sync up to date on disk.
@@ -322,11 +327,17 @@ fn import_folder(root: &Path, dir: &Path, idx: &mut Index) -> Result<SyncResult,
     if !root.is_dir() {
         return Err(format!("Yargı PRO klasörü bulunamadı: {}", root.display()));
     }
-    let found = crate::yargidir::find_cases(root);
+    let (found, bad) = crate::yargidir::find_cases(root);
+    let mut problems: Vec<String> = bad.iter().map(|b| format!("Dava klasörü okunamadı: {b}")).collect();
     if found.is_empty() {
-        return Err("Seçilen klasörde Yargı PRO dava klasörü bulunamadı. Yargı PRO'nun dosyaları indirdiği ana klasörü seçin.".into());
+        let mut msg = format!("{} içinde Yargı PRO dava klasörü (uyap-project.json) bulunamadı.", root.display());
+        if let Some(first) = problems.first() {
+            msg.push_str(&format!(" {first}"));
+        }
+        return Err(msg);
     }
-    let (mut new_docs, mut cases_with_new) = (0usize, 0usize);
+    let cases_found = found.len();
+    let (mut new_docs, mut cases_with_new, mut skipped_docs) = (0usize, 0usize, 0usize);
     for fc in found {
         let p = &fc.project;
         let esas = if p.esas_no.is_empty() { String::new() } else { format!("{} E.", p.esas_no) };
@@ -353,14 +364,26 @@ fn import_folder(root: &Path, dir: &Path, idx: &mut Index) -> Result<SyncResult,
             if idx.cases[pos].docs.iter().any(|d| d.id == id) {
                 continue;
             }
+            if ev.path.is_empty() {
+                continue;
+            }
             let src = fc.dir.join(&ev.path);
             if !src.is_file() {
+                // Listed but not on disk (Yargı PRO could not download it); nothing to copy.
                 continue;
             }
             let readable = (!ev.md_path.is_empty()).then(|| fc.dir.join(&ev.md_path));
             let name = if ev.is_ek_evrak { format!("Ek: {}", ev.tur) } else { ev.tur.clone() };
-            let entry = archive::place(dir, &idx.cases[pos], &id, &name, &crate::yargidir::iso(&ev.tarih), &src, readable.as_deref())?;
-            idx.cases[pos].docs.push(entry);
+            // One unreadable document must not stop the whole import.
+            match archive::place(dir, &idx.cases[pos], &id, &name, &crate::yargidir::iso(&ev.tarih), &src, readable.as_deref()) {
+                Ok(entry) => idx.cases[pos].docs.push(entry),
+                Err(e) => {
+                    skipped_docs += 1;
+                    if problems.len() < 20 {
+                        problems.push(e);
+                    }
+                }
+            }
         }
         let added = idx.cases[pos].docs.len() - before;
         if added > 0 {
@@ -369,7 +392,7 @@ fn import_folder(root: &Path, dir: &Path, idx: &mut Index) -> Result<SyncResult,
             archive::save_index(dir, idx)?;
         }
     }
-    Ok(SyncResult { new_docs, cases_with_new, not_local: 0 })
+    Ok(SyncResult { new_docs, cases_with_new, not_local: 0, cases_found, skipped_docs, problems })
 }
 
 #[tauri::command]

@@ -94,7 +94,7 @@ export default function App() {
           demo={settings.demo}
           localOnly={overlay.localOnly}
           onClose={() => setOverlay(null)}
-          onDone={(msg) => { setOverlay(null); setToast(msg); reload(settings); }}
+          onDone={(msg) => { setOverlay(null); if (msg) setToast(msg); reload(settings); }}
         />
       )}
       {overlay?.t === "print" && current && (
